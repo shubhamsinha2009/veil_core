@@ -327,6 +327,11 @@ func (m *Manager) HandleMessage(c *Client, message []byte) {
 	}
 
 	// 2. Global Handlers (Auth, Join Room)
+	if baseMsg.Type != protocol.MsgTypeAuth && baseMsg.Type != protocol.MsgTypePing && c.ID == "" {
+		m.sendError(c, protocol.ErrCodeAuthFailed, "Authentication required")
+		return
+	}
+
 	switch baseMsg.Type {
 	case protocol.MsgTypeAuth:
 		var authData protocol.AuthMessage
@@ -568,6 +573,11 @@ func (m *Manager) HandleMessage(c *Client, message []byte) {
 func (m *Manager) createPrivateRoom(c *Client, data protocol.CreatePrivateRoomMessage) {
 	if c.CurrentRoom != nil {
 		return // Already in a room
+	}
+
+	if data.BootAmount < 0 {
+		m.sendError(c, protocol.ErrCodeInvalidMsg, "Boot amount cannot be negative")
+		return
 	}
 
 	code := m.matchmaker.GenerateRoomCode()

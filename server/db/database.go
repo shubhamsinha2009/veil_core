@@ -36,6 +36,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	dbConn.SetMaxOpenConns(1)
 
 	if err = dbConn.Ping(); err != nil {
 		return nil, err

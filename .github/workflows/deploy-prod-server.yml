@@ -65,9 +65,9 @@ jobs:
               sleep 5
             fi
 
-            # Clean up disk space (Aggressive: removes all unused images to free up to 30GB+)
-            echo "🧹 Performing deep Docker cleanup..."
-            docker system prune -a -f
+            # Clean up dangling images without wiping cached layers or dev images
+            echo "🧹 Pruning dangling Docker images..."
+            docker image prune -f
 
             # Restart container using docker compose
             cd /root

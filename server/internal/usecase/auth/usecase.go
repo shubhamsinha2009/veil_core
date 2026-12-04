@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -33,7 +34,8 @@ func (uc *UseCase) Authenticate(ctx context.Context, token, providedName, provid
 	avatar := providedAvatar
 
 	// 1. Verify Token (if configured)
-	if uc.idp != nil && !strings.HasPrefix(token, "mock_") {
+	allowMock := os.Getenv("ALLOW_MOCK_AUTH") == "true"
+	if uc.idp != nil && !(allowMock && strings.HasPrefix(token, "mock_")) {
 		var err error
 		var idpName, idpAvatar string
 		// Use a bounded context for verification

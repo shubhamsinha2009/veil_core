@@ -239,7 +239,7 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
     _waitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
       final elapsed = (now - _lobbyCreatedAt).clamp(0, 600);
-      int remaining = 60 - elapsed;
+      int remaining = 50 - elapsed;
       if (remaining < 0) remaining = 0;
 
       add(UpdateTimer(remaining));

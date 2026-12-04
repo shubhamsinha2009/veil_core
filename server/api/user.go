@@ -97,13 +97,12 @@ func (h *UserHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ext := filepath.Ext(header.Filename)
-	if ext == "" {
-		parts := strings.Split(contentType, "/")
-		if len(parts) == 2 {
-			ext = "." + parts[1]
-		}
+	extMap := map[string]string{
+		"image/jpeg": ".jpg",
+		"image/png":  ".png",
+		"image/webp": ".webp",
 	}
+	ext := extMap[contentType]
 	filename := fmt.Sprintf("%s_%d%s", userID, time.Now().Unix(), ext)
 	filePath := filepath.Join(uploadDir, filename)
 
