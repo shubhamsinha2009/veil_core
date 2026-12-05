@@ -1,198 +1,124 @@
-# Client-Server Integration Test Runner
+# Client-Server & End-to-End Integration Tests
 
-This script helps run end-to-end integration tests between the Flutter client and Go server.
+This guide explains how to run the Flutter client-server synchronization tests, full-app UI integration tests, and Rust `veil_server` integration tests.
 
 ## Prerequisites
 
-1. **Go server** must be running on `localhost:8080`
-2. **Flutter dependencies** installed
+1. **Flutter SDK** installed (`flutter pub get`)
+2. **Rust toolchain** (`cargo`) installed if running `veil_server` locally or executing Rust server integration tests
 
 ## Running Tests
 
-### Start the Server
+### 1. Client-Server Synchronization Tests (`client_server_sync_test.dart`)
 
-Open a terminal and start the server:
-
-```bash
-cd server
-go run cmd/server/main.go
-```
-
-### Run Server-Side Integration Tests
-
-These tests simulate multiple WebSocket clients connecting to the server:
+`test/integration/client_server_sync_test.dart` runs **standalone** by default using an embedded in-process Dart WebSocket server implementing the `veil_server` JSON protocol (`AUTH`, `JOIN_ROOM`, `PLAY_CARDS`, `PASS`, `CHAT`). No external process is required for CI or local runs:
 
 ```bash
-cd server
-go test ./room -v -run "TestClientServerSync|TestReconnectionSync|TestMultiClientStateConsistency|TestChatMessageSync|TestGameActionPropagation"
-```
-
-**Expected Output:**
-```
-=== RUN   TestClientServerSync
-=== RUN   TestClientServerSync/Message_Broadcast_Sync
-✅ Both clients successfully synchronized
---- PASS: TestClientServerSync/Message_Broadcast_Sync
-=== RUN   TestClientServerSync/Game_Action_Sync
-✅ Client 1 received game start
-✅ Client 2 received game start
---- PASS: TestClientServerSync/Game_Action_Sync
---- PASS: TestClientServerSync
-```
-
-### Run Client-Side Integration Tests
-
-> **Note:** These tests require the server to be running!
-
-```bash
-# Run all integration tests
+# Run client-server synchronization tests (embedded server)
 flutter test test/integration/client_server_sync_test.dart
 
-# Run with verbose output
+# Run with expanded output
 flutter test test/integration/client_server_sync_test.dart -r expanded
 ```
 
-**Test Status:**
-- Most tests are marked as `skip: 'Requires running server'` to avoid CI/CD failures
-- To run them, remove the `skip` parameter and ensure server is running
+To point the same test suite at a live `veil_server` instance instead of the embedded server, start `veil_server` with mock auth enabled and pass `VEIL_TEST_WS_URL`:
 
-## Manual Testing
+```bash
+# Terminal 1: Start veil_server with mock auth enabled
+cd veil_server
+ALLOW_MOCK_AUTH=true cargo run
 
-If automated tests fail, you can manually verify synchronization:
+# Terminal 2: Run against live server
+VEIL_TEST_WS_URL=ws://localhost:8080/ws flutter test test/integration/client_server_sync_test.dart
+```
 
-1. **Terminal 1:** Start server
-   ```bash
-   cd server && go run cmd/server/main.go
-   ```
+### 2. Full-App UI End-to-End Tests (`integration_test/app_e2e_test.dart`)
 
-2. **Terminal 2:** Run server tests
-   ```bash
-   cd server && go test ./room -v -run TestClientServerSync
-   ```
+```bash
+flutter test integration_test/app_e2e_test.dart
+```
 
-3. **Terminal 3:** Run Flutter app and connect
-   ```bash
-   flutter run
-   # Tap "Play" to join matchmaking
-   # Observe console logs for WebSocket messages
-   ```
+### 3. Rust Server Integration Tests (`veil_server`)
+
+`veil_server/tests/integration.rs` tests real WebSocket and HTTP flows against an in-process Axum + SQLite `:memory:` server:
+
+```bash
+cd veil_server
+
+# Run all Rust unit + integration tests
+cargo test
+
+# Run only the integration test suite
+cargo test --test integration
+
+# Run formatting and lint checks (matches CI)
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
 
 ## What These Tests Verify
 
-### Server-Side Tests (`client_server_sync_test.go`)
+### Rust Server Integration Tests (`veil_server/tests/integration.rs`)
 
-1. **Message Broadcast Sync**
-   - Two clients join same room
-   - Both receive synchronized GAME_STATE updates
-   - Verifies broadcast mechanism works
+1. **`unauthenticated_commands_and_mock_bypass_blocked_when_disabled`**
+   - Verifies `/health` returns `{"status": "ok"}`
+   - Ensures unauthenticated `JOIN_ROOM` returns `ACCESS_DENIED`
+   - Ensures `mock_` tokens are rejected with `AUTH_FAILED` when `ALLOW_MOCK_AUTH=false`
+   - Verifies `PING` / `PONG` heartbeat handling
 
-2. **Game Action Sync**
-   - Clients create/join private room
-   - Game starts
-   - Both receive synchronized game start event
-   - Verifies game state propagation
+2. **`full_matchmaking_play_challenge_and_persistence`**
+   - Two clients authenticate and join matchmaking (`JOIN_ROOM` + `CLIENT_READY`)
+   - Verifies synchronized `GAME_STATE` transition (`lobby` -> `starting` -> `thinking`)
+   - Active player executes `PLAY_CARDS` and passive player sends `CHALLENGE`
+   - Verifies challenge resolution and HTTP `/api/users/{id}` profile persistence
 
-3. **Reconnection Sync**
-   - Client disconnects mid-session
-   - Reconnects with same credentials
-   - Receives current game state
-   - Verifies state recovery
+3. **`private_room_rejects_negative_boot_and_supports_reconnect`**
+   - Verifies `CREATE_PRIVATE_ROOM` rejects negative `bootAmount` (`INVALID_MESSAGE`)
+   - Creates a private room, joins guest, starts game (`START_PRIVATE_GAME`), disconnects host, and verifies state recovery on reconnect
 
-4. **Multi-Client State Consistency**
-   - 3 clients join matchmaking
-   - All receive state updates
-   - Participant counts match across all clients
-   - Verifies eventual consistency
+### Client-Side Sync Tests (`test/integration/client_server_sync_test.dart`)
 
-5. **Chat Message Sync**
-   - Two clients in private room
-   - One sends chat message
-   - Other receives it immediately
-   - Verifies real-time message delivery
+1. **Connection, Auth & Initial Room Sync**
+   - Two `WebSocketSessionHandler` clients connect and authenticate (`AUTH` -> `AUTH_OK`)
+   - Both join matchmaking (`JOIN_ROOM`) and receive synchronized initial `GAME_STATE` (`SessionPhase.thinking`, 2 participants, dealt `myHand`)
 
-6. **Game Action Propagation**
-   - Play cards, pass, challenge actions
-   - All clients receive action broadcasts
-   - Verifies action sync infrastructure
+2. **Action & Chat Broadcast Synchronization**
+   - Client 1 plays a card (`PLAY_CARDS`) and both clients receive synchronized `GAME_STATE` (`SessionPhase.challenging`, updated `pileCount` and participant `unitCount`)
+   - Client 1 sends a chat message (`CHAT`) and both clients receive the broadcast on `chatStream`
 
-### Client-Side Tests (`client_server_sync_test.dart`)
+### App UI E2E Tests (`integration_test/app_e2e_test.dart`)
 
-1. **Connection Test**
-   - Flutter client connects to Go server
-   - Receives AUTH_OK
-   - Verifies WebSocket handshake
+1. **Splash -> CourtEntry -> Home -> Bot Match -> Gameplay -> Exit**
+   - Navigates through `SplashScreen` and `CourtEntryScreen` into `HomeScreen`
+   - Opens `BotSettingsScreen`, taps `START BATTLE` into `SessionScreen`, waits for deal, selects a card and rank, plays cards, and exits back to `HomeScreen`
 
-2. **Room Sync Test**
-   - Two Flutter clients connect
-   - Both join same room
-   - Verify synchronized state updates
-
-3. **Reconnection Test**
-   - Client disconnects
-   - Auto-reconnects
-   - Resumes previous state
-
-4. **Chat Sync Test**
-   - Send chat from client 1
-   - Receive on client 2
-   - Verify real-time chat
-
-5. **Game State Test**
-   - Join matchmaking
-   - Receive state updates
-   - Verify participant list
-
-6. **Network Interruption Test**
-   - Simulate network loss
-   - Verify graceful reconnection
+2. **Home -> Matchmaking & CreateRoom -> Cancel back to Home**
+   - Opens `MatchmakingScreen` from `HomeDashboard` and cancels back to `HomeScreen`
+   - Opens `CreateRoomScreen` and navigates back to `HomeScreen`
 
 ## Troubleshooting
 
-### "Server not responding"
-- Ensure server is running on `localhost:8080`
-- Check firewall settings
-- Verify no other service using port 8080
+### "Connection refused" when testing against live `veil_server`
+- Ensure `veil_server` is running on `localhost:8080` (`cd veil_server && ALLOW_MOCK_AUTH=true cargo run`)
+- Check `curl http://localhost:8080/health` returns `200 OK`
 
-### "Connection timeout"
-- Server might be starting up - wait a few seconds
-- Check server logs for errors
-- Ensure database is initialized correctly
-
-### "Auth failed"
-- Server running in insecure mode accepts any token
-- Check AUTH message format in logs
-
-### Tests skip automatically
-- Remove `skip` parameter from test definitions
-- Ensure server is running first
+### "AUTH_FAILED" during local manual testing
+- `ALLOW_MOCK_AUTH=true` must be set on `veil_server` when authenticating with `mock_*` tokens
+- Without `ALLOW_MOCK_AUTH=true`, `veil_server` requires valid Firebase ID tokens (`FIREBASE_PROJECT_ID`)
 
 ## CI/CD Integration
 
-To run these tests in CI/CD:
+CI (`.github/workflows/ci.yml`) runs both suites independently:
 
-1. Start server in background:
-   ```bash
-   cd server && go run cmd/server/main.go &
-   SERVER_PID=$!
-   sleep 5  # Wait for server to start
-   ```
+```bash
+# Flutter static analysis & tests
+flutter analyze
+flutter test
+flutter test integration_test/app_e2e_test.dart
 
-2. Run tests:
-   ```bash
-   go test ./room -v -run TestClientServerSync
-   flutter test test/integration/client_server_sync_test.dart
-   ```
-
-3. Cleanup:
-   ```bash
-   kill $SERVER_PID
-   ```
-
-## Next Steps
-
-After verifying sync:
-- [ ] Add more game action scenarios
-- [ ] Test with bots
-- [ ] Test reconnection during active game
-- [ ] Test network switches (WiFi → Mobile)
-- [ ] Add performance/latency tests
+# Rust server lint & tests
+cd veil_server
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
