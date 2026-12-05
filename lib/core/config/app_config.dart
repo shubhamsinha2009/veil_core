@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'dart:io' show Platform;
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../utils/app_logger.dart';
 
@@ -48,6 +49,11 @@ class AppConfig {
   // Custom Overrides
   String? _customServerUrl;
   String? _customApiUrl;
+  FirebaseRemoteConfig? _remoteConfig;
+
+  void attachRemoteConfig(FirebaseRemoteConfig remoteConfig) {
+    _remoteConfig = remoteConfig;
+  }
 
   void load() {
     _load();
@@ -324,27 +330,27 @@ class AppConfig {
     privacyPolicyUrl = _getStringConfig(
       'privacy_policy_url',
       'PRIVACY_POLICY_URL',
-      'https://example.com/privacy',
+      'https://shubhamsinha2009.github.io/veil_core/privacy',
     );
     termsUrl = _getStringConfig(
       'terms_url',
       'TERMS_URL',
-      'https://example.com/terms',
+      'https://shubhamsinha2009.github.io/veil_core/terms',
     );
     dataUsageUrl = _getStringConfig(
       'data_usage_url',
       'DATA_USAGE_URL',
-      'https://example.com/data-usage',
+      'https://shubhamsinha2009.github.io/veil_core/data-usage',
     );
     supportEmail = _getStringConfig(
       'support_email',
       'SUPPORT_EMAIL',
-      'support@example.com',
+      'support@bluffzone.duckdns.org',
     );
     gameRulesUrl = _getStringConfig(
       'game_rules_url',
       'GAME_RULES_URL',
-      'https://example.com/rules',
+      'https://shubhamsinha2009.github.io/veil_core/rules',
     );
 
     // Feature Flags
@@ -428,7 +434,13 @@ class AppConfig {
     final envFileValue = _safeGetEnv(envKey);
     if (envFileValue != null) return int.tryParse(envFileValue) ?? defaultValue;
 
-    // 2. Try Environment Variable (Build Time)
+    // 2. Try Firebase Remote Config
+    final rcVal = _remoteConfig?.getValue(rcKey);
+    if (rcVal != null && rcVal.source != ValueSource.valueStatic) {
+      return rcVal.asInt();
+    }
+
+    // 3. Try Environment Variable (Build Time)
     return int.fromEnvironment(envKey, defaultValue: defaultValue);
   }
 
@@ -436,6 +448,13 @@ class AppConfig {
     // 1. Try .env
     final envFileValue = _safeGetEnv(envKey);
     if (envFileValue != null) return envFileValue;
+
+    // 2. Try Firebase Remote Config
+    final rcVal = _remoteConfig?.getValue(rcKey);
+    if (rcVal != null && rcVal.source != ValueSource.valueStatic) {
+      final str = rcVal.asString();
+      if (str.isNotEmpty) return str;
+    }
 
     // 3. Try Environment Variable (Build Time)
     return String.fromEnvironment(envKey, defaultValue: defaultValue);
@@ -446,11 +465,17 @@ class AppConfig {
     final envFileValue = _safeGetEnv(envKey);
     if (envFileValue != null) return envFileValue.toLowerCase() == 'true';
 
-    // 2. Try Environment Variable (Build-time override)
+    // 2. Try Firebase Remote Config
+    final rcVal = _remoteConfig?.getValue(rcKey);
+    if (rcVal != null && rcVal.source != ValueSource.valueStatic) {
+      return rcVal.asBool();
+    }
+
+    // 3. Try Environment Variable (Build-time override)
     final envValue = bool.fromEnvironment(envKey, defaultValue: false);
     if (envValue) return true;
 
-    // 3. Fallback to default
+    // 4. Fallback to default
     return defaultValue;
   }
 
@@ -467,6 +492,19 @@ class AppConfig {
           .map((s) => s.trim())
           .where((u) => u.isNotEmpty)
           .toList();
+    }
+
+    // 2. Try Firebase Remote Config
+    final rcVal = _remoteConfig?.getValue(rcKey);
+    if (rcVal != null && rcVal.source != ValueSource.valueStatic) {
+      final str = rcVal.asString();
+      if (str.isNotEmpty) {
+        return str
+            .split(',')
+            .map((s) => s.trim())
+            .where((u) => u.isNotEmpty)
+            .toList();
+      }
     }
 
     // 3. Try Environment Variable (Build Time)
