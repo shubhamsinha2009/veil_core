@@ -13,6 +13,7 @@ pub mod msg_type {
     pub const REFILL_COINS: &str = "REFILL_COINS";
     pub const DELETE_ACCOUNT: &str = "DELETE_ACCOUNT";
     pub const JOIN_ROOM: &str = "JOIN_ROOM";
+    pub const START_BOT_MATCH: &str = "START_BOT_MATCH";
     pub const CANCEL_MATCHMAKING: &str = "CANCEL_MATCHMAKING";
 
     // Private Room (Client -> Server)
@@ -166,6 +167,19 @@ pub struct CreatePrivateRoomMessage {
 
 fn default_max_players() -> usize {
     5
+}
+
+fn default_bot_thinking_time() -> i64 {
+    10
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StartBotMatchMessage {
+    #[serde(default = "default_max_players")]
+    pub player_count: usize,
+    #[serde(default = "default_bot_thinking_time")]
+    pub thinking_time_s: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]

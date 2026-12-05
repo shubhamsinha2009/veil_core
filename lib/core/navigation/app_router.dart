@@ -15,7 +15,6 @@ import '../../features/lobby/presentation/screens/join_room_screen.dart';
 import '../../features/admin/presentation/screens/admin_screen.dart';
 import '../../features/settings/presentation/screens/sound_test_screen.dart';
 import '../../features/challenges/presentation/challenges_screen.dart';
-import '../../features/offline/presentation/screens/offline_lobby_screen.dart';
 
 class AppRouter {
   static const String splash = '/splash';
@@ -34,7 +33,6 @@ class AppRouter {
   static const String admin = '/admin';
   static const String soundTest = '/sound_test';
   static const String challenges = '/challenges';
-  static const String offlineLobby = '/offline_lobby';
 
   static Map<String, WidgetBuilder> get routes => {
     splash: (context) => const SplashScreen(),
@@ -68,7 +66,6 @@ class AppRouter {
         child: const SessionScreen(),
       );
     },
-    offlineLobby: (context) => const OfflineLobbyScreen(),
     joinRoom: (context) => const JoinRoomScreen(),
     botSettings: (context) => const BotSettingsScreen(),
     matchmaking: (context) => const MatchmakingScreen(),
