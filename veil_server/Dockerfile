@@ -36,10 +36,13 @@ RUN mkdir -p /app/data /app/uploads/avatars && \
 
 USER veil
 
+ARG VERSION=dev
+
 ENV PORT=8080 \
     DB_PATH=/app/data/veil.db \
     UPLOAD_DIR=/app/uploads \
-    RUST_LOG=veil_server=info,tower_http=info
+    RUST_LOG=veil_server=info,tower_http=info \
+    VERSION=${VERSION}
 
 EXPOSE 8080
 VOLUME ["/app/data", "/app/uploads"]

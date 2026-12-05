@@ -22,7 +22,7 @@ Play real-time multiplayer matches with players worldwide. Fast matchmaking conn
 Sharpen your bluffing skills anytime in bot matches. Test bold bluffs, read opponent patterns, and learn turn timing before jumping into live tables.
 
 🪙 **Coin Stakes & Player Progression**
-Wager coins in every online match, track your wins and match history, and rise through the court ranks from Novice to Grandmaster.
+Wager coins in every online match, track your wins and match history, and rise through the court ranks from Novice to Legend.
 
 🎨 **Player Profiles & Custom Avatars**
 Personalize your court identity with a custom display name and uploaded avatar so opponents recognize you at the table.

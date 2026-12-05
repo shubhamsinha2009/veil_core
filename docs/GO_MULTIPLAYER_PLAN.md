@@ -72,7 +72,7 @@ Every message uses the `BaseMessage` envelope:
 // Matchmaking & Private Rooms
 { "type": "JOIN_ROOM", "data": { "roomId": "public", "bootAmount": 100 } }
 { "type": "CREATE_PRIVATE_ROOM", "data": { "roomName": "Table 1", "bootAmount": 100, "maxPlayers": 5 } }
-{ "type": "JOIN_PRIVATE_ROOM", "data": { "code": "ABC123" } }
+{ "type": "JOIN_PRIVATE_ROOM", "data": { "roomCode": "ABC123" } }
 { "type": "START_PRIVATE_GAME" }
 { "type": "CLIENT_READY" }
 
