@@ -1,12 +1,15 @@
 name: Veil CI (Validation)
 
 on:
+  push:
+    branches: [ "dev", "main" ]
   pull_request:
-    branches: [ "main", "dev" ]
+    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
-  validate:
-    name: Flutter Analyze and Test
+  flutter:
+    name: Flutter Analyze & Test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +24,7 @@ jobs:
         run: flutter test
 
   rust-server:
-    name: Rust Server Check and Test
+    name: Veil Server (Rust) Test & Lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,14 +35,19 @@ jobs:
       - name: Setup Rust 1.100.1
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.1
+          toolchain: "1.100.1"
           components: rustfmt, clippy
 
-      - name: Format Check
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: veil_server
+
+      - name: Check formatting
         run: cargo fmt --check
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Test
+      - name: Run Tests
         run: cargo test
