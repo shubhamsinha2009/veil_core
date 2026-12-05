@@ -29,7 +29,11 @@ async fn spawn_test_server(allow_mock_auth: bool) -> (String, String, Manager) {
 
     let cfg = Arc::new(cfg);
     let db = Database::connect(":memory:").await.unwrap();
-    let auth = AuthService::new(Some("test-proj".to_string()), allow_mock_auth, HashSet::new());
+    let auth = AuthService::new(
+        Some("test-proj".to_string()),
+        allow_mock_auth,
+        HashSet::new(),
+    );
     let manager = Manager::new(cfg.clone(), db, auth);
 
     let app = build_router(AppState {
@@ -133,9 +137,19 @@ async fn full_matchmaking_play_challenge_and_persistence() {
     let (mut ws_a, _) = connect_async(&ws_url).await.unwrap();
     let (mut ws_b, _) = connect_async(&ws_url).await.unwrap();
 
-    send_ws(&mut ws_a, "AUTH", json!({ "token": "mock_a", "name": "Alice" })).await;
+    send_ws(
+        &mut ws_a,
+        "AUTH",
+        json!({ "token": "mock_a", "name": "Alice" }),
+    )
+    .await;
     recv_until(&mut ws_a, "AUTH_OK").await;
-    send_ws(&mut ws_b, "AUTH", json!({ "token": "mock_b", "name": "Bob" })).await;
+    send_ws(
+        &mut ws_b,
+        "AUTH",
+        json!({ "token": "mock_b", "name": "Bob" }),
+    )
+    .await;
     recv_until(&mut ws_b, "AUTH_OK").await;
 
     send_ws(&mut ws_a, "JOIN_ROOM", Value::Null).await;
@@ -191,7 +205,12 @@ async fn private_room_rejects_negative_boot_and_supports_reconnect() {
     let (_http_url, ws_url, _mgr) = spawn_test_server(true).await;
 
     let (mut ws_a, _) = connect_async(&ws_url).await.unwrap();
-    send_ws(&mut ws_a, "AUTH", json!({ "token": "mock_host", "name": "Host" })).await;
+    send_ws(
+        &mut ws_a,
+        "AUTH",
+        json!({ "token": "mock_host", "name": "Host" }),
+    )
+    .await;
     recv_until(&mut ws_a, "AUTH_OK").await;
 
     // Negative bootAmount must be rejected (#38 fix)
@@ -223,7 +242,12 @@ async fn private_room_rejects_negative_boot_and_supports_reconnect() {
     let code = created["data"]["roomCode"].as_str().unwrap().to_string();
 
     let (mut ws_b, _) = connect_async(&ws_url).await.unwrap();
-    send_ws(&mut ws_b, "AUTH", json!({ "token": "mock_guest", "name": "Guest" })).await;
+    send_ws(
+        &mut ws_b,
+        "AUTH",
+        json!({ "token": "mock_guest", "name": "Guest" }),
+    )
+    .await;
     recv_until(&mut ws_b, "AUTH_OK").await;
     send_ws(&mut ws_b, "JOIN_PRIVATE_ROOM", json!({ "roomCode": code })).await;
     recv_until(&mut ws_b, "ROOM_JOINED").await;
@@ -237,7 +261,12 @@ async fn private_room_rejects_negative_boot_and_supports_reconnect() {
     tokio::time::sleep(Duration::from_millis(150)).await;
 
     let (mut ws_a2, _) = connect_async(&ws_url).await.unwrap();
-    send_ws(&mut ws_a2, "AUTH", json!({ "token": "mock_host", "name": "Host" })).await;
+    send_ws(
+        &mut ws_a2,
+        "AUTH",
+        json!({ "token": "mock_host", "name": "Host" }),
+    )
+    .await;
     recv_until(&mut ws_a2, "AUTH_OK").await;
     let restored = recv_game_phase(&mut ws_a2, "thinking").await;
     assert_eq!(restored["roomId"].as_str().unwrap(), room_id);

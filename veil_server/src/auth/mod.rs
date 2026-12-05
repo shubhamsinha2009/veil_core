@@ -162,10 +162,8 @@ impl AuthService {
             .and_then(parse_max_age)
             .unwrap_or(3600);
 
-        let certs: HashMap<String, String> = resp
-            .json()
-            .await
-            .map_err(|_| AuthError::InvalidToken)?;
+        let certs: HashMap<String, String> =
+            resp.json().await.map_err(|_| AuthError::InvalidToken)?;
 
         let pem = certs.get(kid).cloned().ok_or(AuthError::InvalidToken)?;
         let mut guard = self.cert_cache.write().await;

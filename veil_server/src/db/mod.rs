@@ -1,17 +1,13 @@
-use std::{
-    collections::HashMap,
-    path::Path,
-    str::FromStr,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashMap, path::Path, str::FromStr, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{
     Row,
-    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous},
+    sqlite::{
+        SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
+    },
 };
 use thiserror::Error;
 use tokio::sync::Mutex;
@@ -162,9 +158,30 @@ impl Database {
 
     async fn seed_challenges(&self) -> Result<(), DbError> {
         let seeds = [
-            ("win_3", "Victory Streak", "Win 3 matches today", 3_i64, 500_i64, "wins"),
-            ("play_5", "Card Shark", "Play 5 matches today", 5_i64, 200_i64, "games_played"),
-            ("win_1000_coins", "Gold Digger", "Win 1000 coins in matches", 1000_i64, 300_i64, "coins_won"),
+            (
+                "win_3",
+                "Victory Streak",
+                "Win 3 matches today",
+                3_i64,
+                500_i64,
+                "wins",
+            ),
+            (
+                "play_5",
+                "Card Shark",
+                "Play 5 matches today",
+                5_i64,
+                200_i64,
+                "games_played",
+            ),
+            (
+                "win_1000_coins",
+                "Gold Digger",
+                "Win 1000 coins in matches",
+                1000_i64,
+                300_i64,
+                "coins_won",
+            ),
         ];
 
         for (id, title, desc, goal, reward, ctype) in seeds {
@@ -300,7 +317,12 @@ impl Database {
         }))
     }
 
-    pub async fn update_profile(&self, id: &str, name: Option<&str>, avatar: Option<&str>) -> Result<(), DbError> {
+    pub async fn update_profile(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        avatar: Option<&str>,
+    ) -> Result<(), DbError> {
         if let Some(n) = name.filter(|s| !s.trim().is_empty()) {
             sqlx::query("UPDATE users SET nickname = ? WHERE user_id = ?")
                 .bind(n.trim())
@@ -427,7 +449,11 @@ impl Database {
                         .filter(|s| !s.is_empty())
                         .or(db_name)
                         .unwrap_or_else(|| "Unknown".to_string()),
-                    avatar_url: r.try_get::<Option<String>, _>("avatar").ok().flatten().unwrap_or_default(),
+                    avatar_url: r
+                        .try_get::<Option<String>, _>("avatar")
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default(),
                     rank: calculate_rank(wins).to_string(),
                     coins: r.try_get("coins").unwrap_or(1000),
                     games_played: r.try_get("games_played").unwrap_or(0),
@@ -466,7 +492,8 @@ impl Database {
     }
 
     pub async fn save_match_result(&self, input: MatchResultInput) -> Result<(), DbError> {
-        let players_json = serde_json::to_string(&input.player_ids).unwrap_or_else(|_| "[]".to_string());
+        let players_json =
+            serde_json::to_string(&input.player_ids).unwrap_or_else(|_| "[]".to_string());
         let mut meta = input.metadata;
         if let Some(obj) = meta.as_object_mut() {
             obj.insert("potAmount".to_string(), serde_json::json!(input.pot_amount));
@@ -549,11 +576,13 @@ impl Database {
         Ok(rows
             .into_iter()
             .map(|r| {
-                let created_at: DateTime<Utc> = r.try_get("created_at").unwrap_or_else(|_| Utc::now());
+                let created_at: DateTime<Utc> =
+                    r.try_get("created_at").unwrap_or_else(|_| Utc::now());
                 let ended_at: DateTime<Utc> = r.try_get("ended_at").unwrap_or(created_at);
                 let players_json: String = r.try_get("players_json").unwrap_or_default();
                 let metadata_json: String = r.try_get("metadata").unwrap_or_default();
-                let player_ids: Vec<String> = serde_json::from_str(&players_json).unwrap_or_default();
+                let player_ids: Vec<String> =
+                    serde_json::from_str(&players_json).unwrap_or_default();
                 let pot_amount = serde_json::from_str::<Value>(&metadata_json)
                     .ok()
                     .and_then(|v| v.get("potAmount").and_then(Value::as_i64))
@@ -587,7 +616,11 @@ impl Database {
         Ok(())
     }
 
-    pub async fn accept_friend_request(&self, user_id: &str, friend_id: &str) -> Result<(), DbError> {
+    pub async fn accept_friend_request(
+        &self,
+        user_id: &str,
+        friend_id: &str,
+    ) -> Result<(), DbError> {
         let now = Utc::now();
         let mut tx = self.pool.begin().await?;
         sqlx::query("UPDATE friends SET status = 'accepted' WHERE user_id = ? AND friend_id = ?")
@@ -647,7 +680,9 @@ impl Database {
                 FriendRecord {
                     user_id: user_id.to_string(),
                     friend_id: r.try_get("friend_id").unwrap_or_default(),
-                    status: r.try_get("status").unwrap_or_else(|_| "pending".to_string()),
+                    status: r
+                        .try_get("status")
+                        .unwrap_or_else(|_| "pending".to_string()),
                     name: db_nick
                         .filter(|s| !s.is_empty())
                         .or(db_name)
@@ -704,11 +739,10 @@ impl Database {
         challenge_type: &str,
         delta: i64,
     ) -> Result<(), DbError> {
-        let ids: Vec<String> =
-            sqlx::query_scalar("SELECT id FROM challenges WHERE type = ?")
-                .bind(challenge_type)
-                .fetch_all(&self.pool)
-                .await?;
+        let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM challenges WHERE type = ?")
+            .bind(challenge_type)
+            .fetch_all(&self.pool)
+            .await?;
 
         let now = Utc::now();
         for cid in ids {
@@ -769,11 +803,13 @@ impl Database {
             .execute(&mut *tx)
             .await?;
 
-        sqlx::query("UPDATE user_challenges SET is_claimed = 1 WHERE user_id = ? AND challenge_id = ?")
-            .bind(user_id)
-            .bind(challenge_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE user_challenges SET is_claimed = 1 WHERE user_id = ? AND challenge_id = ?",
+        )
+        .bind(user_id)
+        .bind(challenge_id)
+        .execute(&mut *tx)
+        .await?;
 
         tx.commit().await?;
         Ok(reward)

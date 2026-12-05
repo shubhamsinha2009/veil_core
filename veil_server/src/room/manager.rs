@@ -296,7 +296,8 @@ impl Manager {
         }
 
         if base.msg_type == msg_type::AUTH {
-            let Ok(auth_msg) = serde_json::from_value::<AuthMessage>(base.data.unwrap_or(Value::Null))
+            let Ok(auth_msg) =
+                serde_json::from_value::<AuthMessage>(base.data.unwrap_or(Value::Null))
             else {
                 self.send_error(client, err_code::AUTH_FAILED, "Invalid auth payload");
                 return;
@@ -526,9 +527,7 @@ impl Manager {
         let name = if !payload.name.trim().is_empty() {
             payload.name.trim().to_string()
         } else {
-            verified
-                .name
-                .unwrap_or_else(|| "Player".to_string())
+            verified.name.unwrap_or_else(|| "Player".to_string())
         };
 
         let avatar = if !payload.avatar_url.trim().is_empty() {
@@ -570,7 +569,10 @@ impl Manager {
 
         // Auto-restore active session if player was disconnected
         if let Some(room) = self.player_rooms.read().await.get(&user.id).cloned() {
-            info!("AUTH: Auto-restoring session for {} in {}", user.id, room.id);
+            info!(
+                "AUTH: Auto-restoring session for {} in {}",
+                user.id, room.id
+            );
             let rc = {
                 let mut st = client.state.lock().await;
                 st.current_room = Some(room.clone());
@@ -1048,13 +1050,7 @@ impl Manager {
         let msg = error_envelope(err_code::KICKED, reason);
         let clients: Vec<ClientHandle> = self.clients.read().await.values().cloned().collect();
         for c in clients {
-            let is_target = c
-                .state
-                .lock()
-                .await
-                .user_id
-                .as_deref()
-                == Some(user_id);
+            let is_target = c.state.lock().await.user_id.as_deref() == Some(user_id);
             if is_target {
                 let _ = c.tx.try_send(msg.clone());
                 let mgr = self.clone();

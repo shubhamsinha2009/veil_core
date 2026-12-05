@@ -9,9 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{
     game::{Game, Phase, Rank, VoiceRelay, VoiceState},
-    protocol::{
-        BaseMessage, ChatMessage, EmojiMessage, PlayCardsMessage, TypingMessage, msg_type,
-    },
+    protocol::{BaseMessage, ChatMessage, EmojiMessage, PlayCardsMessage, TypingMessage, msg_type},
 };
 
 #[derive(Debug, Clone)]

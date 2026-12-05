@@ -82,9 +82,8 @@ impl ServerConfig {
             }
         });
 
-        let upload_dir = PathBuf::from(
-            env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".to_string()),
-        );
+        let upload_dir =
+            PathBuf::from(env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".to_string()));
 
         let version = env::var("VERSION")
             .ok()

@@ -72,10 +72,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/admin/ping", get(admin_ping))
         .nest("/api/admin", admin_routes)
-        .nest_service(
-            "/uploads",
-            ServeDir::new(upload_dir),
-        )
+        .nest_service("/uploads", ServeDir::new(upload_dir))
         .layer(middleware::from_fn(nosniff_uploads))
         .layer(cors)
         .with_state(state)
@@ -105,10 +102,7 @@ async fn get_version(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "version": state.config.version }))
 }
 
-async fn get_user_profile(
-    State(state): State<AppState>,
-    Path(user_id): Path<String>,
-) -> Response {
+async fn get_user_profile(State(state): State<AppState>, Path(user_id): Path<String>) -> Response {
     match state.manager.db.get_user_by_id(&user_id).await {
         Ok(Some(u)) => {
             let is_online = (Utc::now() - u.last_seen) < chrono::Duration::minutes(5);
@@ -189,7 +183,10 @@ async fn upload_avatar(
             .update_profile(&identity.uid, None, Some(&relative_url))
             .await
         {
-            warn!("Failed updating avatar URL in DB for {}: {}", identity.uid, e);
+            warn!(
+                "Failed updating avatar URL in DB for {}: {}",
+                identity.uid, e
+            );
         }
 
         return Json(json!({
@@ -274,7 +271,9 @@ async fn admin_close_room(
     Json(payload): Json<CloseRoomReq>,
 ) -> Response {
     match state.manager.force_close_room(&payload.room_id).await {
-        Ok(()) => Json(json!({ "status": "ok", "message": "Room closed successfully" })).into_response(),
+        Ok(()) => {
+            Json(json!({ "status": "ok", "message": "Room closed successfully" })).into_response()
+        }
         Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
     }
 }
@@ -310,7 +309,10 @@ async fn admin_ban_user(
     }
     state
         .manager
-        .kick_user(&payload.user_id, "You have been banned by an administrator.")
+        .kick_user(
+            &payload.user_id,
+            "You have been banned by an administrator.",
+        )
         .await;
     Json(json!({ "status": "ok" }))
 }
@@ -321,10 +323,7 @@ fn extract_bearer_token(headers: &HeaderMap) -> Option<String> {
     (!token.is_empty()).then(|| token.to_string())
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<AppState>,
-) -> impl IntoResponse {
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
     ws.max_message_size(MAX_WS_FRAME_BYTES)
         .on_upgrade(move |socket| handle_socket(socket, state.manager))
 }

@@ -314,9 +314,7 @@ impl Game {
         self.record_previous_bluff_success();
         if let Some(prev_id) = self.last_move.as_ref().map(|m| m.player_id.clone())
             && prev_id != player_id
-            && self
-                .player(&prev_id)
-                .is_some_and(|p| p.hand.is_empty())
+            && self.player(&prev_id).is_some_and(|p| p.hand.is_empty())
         {
             self.finish_game(&prev_id);
             return Ok(());
@@ -433,10 +431,7 @@ impl Game {
 
         // Deferred win check (#40 fix): if bluffer had 0 cards and it was a false alarm,
         // bluffer now wins!
-        if !self.is_bluff_successful
-            && self
-                .player(&bluffer_id)
-                .is_some_and(|p| p.hand.is_empty())
+        if !self.is_bluff_successful && self.player(&bluffer_id).is_some_and(|p| p.hand.is_empty())
         {
             self.finish_game(&bluffer_id);
             return Some(format!("{loser_id} lost the challenge!"));
@@ -456,9 +451,7 @@ impl Game {
         }
 
         let player_name = {
-            let p = self
-                .player_mut(player_id)
-                .ok_or(GameError::NotYourTurn)?;
+            let p = self.player_mut(player_id).ok_or(GameError::NotYourTurn)?;
             p.has_passed = true;
             p.name.clone()
         };
@@ -475,10 +468,7 @@ impl Game {
 
             if let Some(mover_id) = last_mover_id {
                 // Deferred win check (#40 fix): if last mover reached 0 cards and everyone passed
-                if self
-                    .player(&mover_id)
-                    .is_some_and(|p| p.hand.is_empty())
-                {
+                if self.player(&mover_id).is_some_and(|p| p.hand.is_empty()) {
                     self.finish_game(&mover_id);
                     return Ok(());
                 }
@@ -684,7 +674,11 @@ impl Game {
     fn set_event(&mut self, event: &str, actor_id: Option<&str>, card_count: usize) {
         self.event_counter += 1;
         self.last_event = Some(event.to_string());
-        self.last_event_id = Some(format!("{}_{}", Utc::now().timestamp_millis(), self.event_counter));
+        self.last_event_id = Some(format!(
+            "{}_{}",
+            Utc::now().timestamp_millis(),
+            self.event_counter
+        ));
         self.last_event_actor_id = actor_id.map(ToOwned::to_owned);
         self.last_event_card_count = card_count;
     }
@@ -730,7 +724,10 @@ mod tests {
             g.verify_deck_consistency().unwrap();
             let min = g.players.iter().map(|p| p.hand.len()).min().unwrap();
             let max = g.players.iter().map(|p| p.hand.len()).max().unwrap();
-            assert!(max - min <= 1, "unfair deal for {n} players: min={min}, max={max}");
+            assert!(
+                max - min <= 1,
+                "unfair deal for {n} players: min={min}, max={max}"
+            );
         }
     }
 

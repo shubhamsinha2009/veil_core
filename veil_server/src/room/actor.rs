@@ -13,7 +13,9 @@ use crate::{
     config::ServerConfig,
     db::{Database, MatchResultInput},
     game::{Phase, VoiceRelay, default_player_name},
-    protocol::{BaseMessage, envelope, err_code, error_envelope, is_valid_game_message_type, msg_type},
+    protocol::{
+        BaseMessage, envelope, err_code, error_envelope, is_valid_game_message_type, msg_type,
+    },
 };
 
 use super::session::{RoomSettings, Session};
@@ -166,11 +168,7 @@ pub fn spawn_room(
         actor.run(rx).await;
     });
 
-    RoomHandle {
-        id,
-        is_private,
-        tx,
-    }
+    RoomHandle { id, is_private, tx }
 }
 
 struct RoomActor {
@@ -249,7 +247,11 @@ impl RoomActor {
     }
 
     async fn handle_join(&mut self, client: RoomClient) -> Result<(), String> {
-        let is_rejoining = self.session.disconnect_times.remove(&client.user_id).is_some();
+        let is_rejoining = self
+            .session
+            .disconnect_times
+            .remove(&client.user_id)
+            .is_some();
 
         if !is_rejoining && !client.is_spectator && self.session.is_full() {
             return Err("Room is full".to_string());
@@ -275,13 +277,23 @@ impl RoomActor {
                     p.is_disconnected = false;
                     p.is_connected = true;
                 }
-                info!("Client {} rejoined room {} within grace period", uid, self.session.id);
-            } else if let Err(e) = self.session.game.add_player(uid.clone(), player_name, avatar_url) {
+                info!(
+                    "Client {} rejoined room {} within grace period",
+                    uid, self.session.id
+                );
+            } else if let Err(e) =
+                self.session
+                    .game
+                    .add_player(uid.clone(), player_name, avatar_url)
+            {
                 let boot = self.session.settings.boot_amount;
                 if boot > 0 {
                     self.db.buffer_coin_update(&uid, boot).await;
                 }
-                warn!("Error adding player {} to room {}: {}", uid, self.session.id, e);
+                warn!(
+                    "Error adding player {} to room {}: {}",
+                    uid, self.session.id, e
+                );
             }
 
             if !self.session.settings.is_private
@@ -322,7 +334,10 @@ impl RoomActor {
                 p.is_disconnected = true;
                 p.is_connected = false;
             }
-            info!("Player {} disconnected during active game in {}; grace period started", user_id, self.session.id);
+            info!(
+                "Player {} disconnected during active game in {}; grace period started",
+                user_id, self.session.id
+            );
         } else {
             self.session.remove_player(user_id);
             let _ = self.expired_sessions.try_send(user_id.to_string());
@@ -368,7 +383,8 @@ impl RoomActor {
                     }
                     msg_type::VOICE_SDP => {
                         if let Some(offer) = msg.data
-                            && let Some(answer) = self.session.voice_relay.handle_offer(user_id, offer)
+                            && let Some(answer) =
+                                self.session.voice_relay.handle_offer(user_id, offer)
                             && let Some(c) = self.clients.get(user_id)
                         {
                             let _ = c.tx.try_send(envelope(msg_type::VOICE_SDP, answer));
@@ -461,7 +477,10 @@ impl RoomActor {
             && Utc::now().timestamp() >= self.session.game.start_time
         {
             if let Err(e) = self.session.game.start() {
-                warn!("Failed to start game after countdown in {}: {}", self.session.id, e);
+                warn!(
+                    "Failed to start game after countdown in {}: {}",
+                    self.session.id, e
+                );
                 self.session.game.phase = Phase::Lobby;
             }
             self.broadcast_state();
@@ -469,13 +488,14 @@ impl RoomActor {
 
         // 4. Turn timeout check (every 1s)
         if self.tick_count == 0
-            && matches!(self.session.game.phase, Phase::Thinking | Phase::Challenging)
+            && matches!(
+                self.session.game.phase,
+                Phase::Thinking | Phase::Challenging
+            )
             && self.session.game.turn_start_time > 0
         {
             let elapsed = Utc::now().timestamp() - self.session.game.turn_start_time;
-            if elapsed > self.config.turn_timeout_secs
-                && self.session.game.handle_turn_timeout()
-            {
+            if elapsed > self.config.turn_timeout_secs && self.session.game.handle_turn_timeout() {
                 self.broadcast_state();
                 self.maybe_record_finished_match().await;
             }
@@ -499,7 +519,8 @@ impl RoomActor {
             .session
             .disconnect_times
             .iter()
-            .filter_map(|(pid, t)| (now.duration_since(*t) > self.config.grace_period).then(|| pid.clone()))
+            .filter(|&(_pid, t)| now.duration_since(*t) > self.config.grace_period)
+            .map(|(pid, _t)| pid.clone())
             .collect();
 
         for pid in expired {
@@ -532,12 +553,18 @@ impl RoomActor {
         if self.session.game.phase != Phase::Starting {
             return;
         }
-        let all_ready = self.session.game.players.iter().all(|p| {
-            p.is_bot || self.session.ready_clients.contains(&p.id)
-        });
+        let all_ready = self
+            .session
+            .game
+            .players
+            .iter()
+            .all(|p| p.is_bot || self.session.ready_clients.contains(&p.id));
         if all_ready {
             if let Err(e) = self.session.game.start() {
-                warn!("Failed to start game on all-ready in {}: {}", self.session.id, e);
+                warn!(
+                    "Failed to start game on all-ready in {}: {}",
+                    self.session.id, e
+                );
                 self.session.game.phase = Phase::Lobby;
             }
             self.broadcast_state();
@@ -568,15 +595,16 @@ impl RoomActor {
                 break;
             }
         }
-        if self.session.game.players.len() >= 2 {
-            if self.session.game.start().is_ok() {
-                self.broadcast_state();
-            }
+        if self.session.game.players.len() >= 2 && self.session.game.start().is_ok() {
+            self.broadcast_state();
         }
     }
 
     async fn maybe_execute_bot_turn(&mut self) {
-        if !matches!(self.session.game.phase, Phase::Thinking | Phase::Challenging) {
+        if !matches!(
+            self.session.game.phase,
+            Phase::Thinking | Phase::Challenging
+        ) {
             return;
         }
         let active_id = self.session.game.active_player_id().to_string();
@@ -708,13 +736,19 @@ impl RoomActor {
         base.insert("lastEvent".to_string(), json!(g.last_event));
         base.insert("lastEventId".to_string(), json!(g.last_event_id));
         base.insert("lastEventActorId".to_string(), json!(g.last_event_actor_id));
-        base.insert("lastEventCardCount".to_string(), json!(g.last_event_card_count));
+        base.insert(
+            "lastEventCardCount".to_string(),
+            json!(g.last_event_card_count),
+        );
         base.insert("gameLog".to_string(), json!(g.game_log));
         base.insert("createdAt".to_string(), json!(self.session.created_at));
         base.insert("winnerId".to_string(), json!(g.winner_id));
 
         if matches!(g.phase, Phase::Revealing | Phase::Finished) {
-            base.insert("isBluffSuccessful".to_string(), json!(g.is_bluff_successful));
+            base.insert(
+                "isBluffSuccessful".to_string(),
+                json!(g.is_bluff_successful),
+            );
         }
 
         if let Some(last) = &g.last_move {
@@ -742,7 +776,9 @@ impl RoomActor {
                 continue;
             }
 
-            let _ = client.tx.try_send(envelope(msg_type::GAME_STATE, Value::Object(view)));
+            let _ = client
+                .tx
+                .try_send(envelope(msg_type::GAME_STATE, Value::Object(view)));
         }
     }
 
