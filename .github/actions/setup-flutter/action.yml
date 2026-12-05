@@ -4,7 +4,7 @@ inputs:
   flutter-version:
     description: 'Flutter version to use'
     required: false
-    default: '3.50.0'
+    default: '3.50.1'
   java-version:
     description: 'Java version to use'
     required: false
