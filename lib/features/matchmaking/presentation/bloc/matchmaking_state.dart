@@ -13,7 +13,7 @@ class MatchmakingState extends Equatable {
   const MatchmakingState({
     this.participants = const [],
     this.connectionStatus = ConnectionStatus.disconnected,
-    this.secondsRemaining = 60,
+    this.secondsRemaining = 50,
     this.isMatchFound = false,
     this.isConnecting = false,
     this.error,

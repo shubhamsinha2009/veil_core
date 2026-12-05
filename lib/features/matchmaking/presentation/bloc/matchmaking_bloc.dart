@@ -11,6 +11,8 @@ import 'matchmaking_event.dart';
 import 'matchmaking_state.dart';
 
 class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
+  static const int _lobbyTimeoutSeconds = 50;
+
   final WebSocketSessionHandler _handler;
   final AuthRepository _authRepository;
 
@@ -239,7 +241,7 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
     _waitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
       final elapsed = (now - _lobbyCreatedAt).clamp(0, 600);
-      int remaining = 60 - elapsed;
+      int remaining = _lobbyTimeoutSeconds - elapsed;
       if (remaining < 0) remaining = 0;
 
       add(UpdateTimer(remaining));
@@ -290,6 +292,21 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
         const MatchmakingShowTimeoutDialog(),
         baseState: nextState,
       );
+    } else if (event.secondsRemaining <= 0 && !state.isMatchFound) {
+      if (!_hasTriggeredTimeoutDialog) {
+        _hasTriggeredTimeoutDialog = true;
+        _emitEffect(
+          emit,
+          const MatchmakingShowTimeoutDialog(),
+          baseState: nextState,
+        );
+      } else {
+        emit(
+          nextState.copyWith(
+            error: () => 'Matchmaking timed out. Please try again.',
+          ),
+        );
+      }
     } else {
       emit(nextState);
     }
