@@ -14,7 +14,6 @@ import '../../features/auth/auth.dart';
 import '../../features/profile/profile.dart';
 import '../../features/challenges/data/challenges_repository.dart';
 import '../../features/admin/data/admin_repository.dart';
-import '../../features/offline/offline.dart';
 import '../../features/session/session.dart';
 import '../services/notification_service.dart';
 
@@ -40,11 +39,6 @@ class ServiceLocator {
   late final AppNotificationBloc notificationBloc;
   late final NotificationService notificationService;
   late final SessionBloc sessionBloc;
-
-  // Offline Services
-  late final LocalGameEngine localGameEngine;
-  late final LocalServerService localServerService;
-  late final DiscoveryService discoveryService;
 
   // Explicitly expose WebSocket handler for specialized calls (like updateNickname)
   WebSocketSessionHandler? _webSocketHandler;
@@ -72,8 +66,8 @@ class ServiceLocator {
     challengesRepository = ChallengesRepository(_webSocketHandler!);
     adminRepository = AdminRepository();
 
-    // Default to local, but the app can switch
-    gameSessionHandler = LocalBotSessionHandler();
+    // All matches (online, friends, and bot) run on the authoritative server engine
+    gameSessionHandler = _webSocketHandler!;
 
     // Conditionally register voice based on feature flag
     if (FeatureFlags.enableVoiceChat) {
@@ -92,11 +86,6 @@ class ServiceLocator {
     // Initialize Blocs (depend on services/repositories)
     notificationBloc = AppNotificationBloc();
     sessionBloc = SessionBloc();
-
-    // Initialize Offline Services
-    localGameEngine = LocalGameEngine();
-    localServerService = LocalServerService(localGameEngine);
-    discoveryService = DiscoveryService();
   }
 
   void initializeSystemStatus(AuthBloc authBloc) {
@@ -106,12 +95,9 @@ class ServiceLocator {
     );
   }
 
-  /// Factory method to create session handler based on mode
-  GameSessionHandler createSessionHandler({bool online = false}) {
-    if (online) {
-      return _webSocketHandler!;
-    }
-    return LocalBotSessionHandler();
+  /// Factory method to retrieve the authoritative server session handler
+  GameSessionHandler createSessionHandler({bool online = true}) {
+    return _webSocketHandler!;
   }
 }
 

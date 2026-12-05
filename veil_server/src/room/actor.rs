@@ -673,7 +673,7 @@ impl RoomActor {
         }
 
         // 5. Optional bot turn execution (200ms resolution for realistic 1.2s-2.5s delay)
-        if self.config.enable_bot_players {
+        if self.config.enable_bot_players || self.session.settings.is_bot_match {
             self.maybe_execute_bot_turn().await;
         }
 
@@ -853,7 +853,9 @@ impl RoomActor {
     }
 
     async fn handle_bot_backfill(&mut self) {
-        if !self.config.enable_bot_players || self.session.game.phase != Phase::Lobby {
+        if (!self.config.enable_bot_players && !self.session.settings.is_bot_match)
+            || self.session.game.phase != Phase::Lobby
+        {
             return;
         }
         let mut idx = 1;
@@ -1002,6 +1004,9 @@ impl RoomActor {
             return;
         }
         self.match_recorded = true;
+        if self.session.settings.is_bot_match {
+            return;
+        }
 
         let winner_id = self.session.game.winner_id.clone().unwrap_or_default();
         let pot = self.session.total_paid_pot;
