@@ -2,20 +2,44 @@ name: Veil CI (Validation)
 
 on:
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "dev" ]
 
 jobs:
   validate:
-    name: Analyze and Test
+    name: Flutter Analyze and Test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup environment
         uses: ./.github/actions/setup-flutter
-        
+
       - name: Analyze
         run: flutter analyze
-        
+
       - name: Run Tests
         run: flutter test
+
+  rust-server:
+    name: Rust Server Check and Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: veil_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust 1.100.1
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+
+      - name: Format Check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test
