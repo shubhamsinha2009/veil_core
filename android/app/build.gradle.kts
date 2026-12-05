@@ -18,16 +18,12 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.veil.bluff"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     signingConfigs {
@@ -52,13 +48,11 @@ android {
 
     flavorDimensions += "env"
 
+    buildFeatures {
+        resValues = true
+    }
+
     productFlavors {
-        create("dev") {
-            dimension = "env"
-            applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
-            resValue("string", "app_name", "Bluffdev")
-        }
         create("prod") {
             dimension = "env"
             resValue("string", "app_name", "Veil")
@@ -84,4 +78,10 @@ android {
 
 flutter {
     source = "../.."
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }

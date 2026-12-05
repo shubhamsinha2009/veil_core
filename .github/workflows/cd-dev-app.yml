@@ -81,7 +81,7 @@ jobs:
 
           mkdir -p build/app/outputs/symbols
           flutter build apk \
-            --flavor dev \
+            --flavor prod \
             -t lib/main_dev.dart \
             --build-name=${{ needs.vars.outputs.version_name }} \
             --build-number=${{ github.run_number }} \
@@ -95,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dev-debug-apk
-          path: build/app/outputs/flutter-apk/app-dev-release.apk
+          path: build/app/outputs/flutter-apk/app-prod-release.apk
 
   create_release:
     name: Create GitHub Release (Dev)

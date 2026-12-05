@@ -11,7 +11,8 @@
             "program": "lib/main_dev.dart",
             "args": [
                 "--flavor",
-                "dev"
+                "prod",
+                "--dart-define=ENV=development"
             ]
         },
         {

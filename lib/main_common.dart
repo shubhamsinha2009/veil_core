@@ -26,7 +26,6 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
-import 'config/firebase_options_dev.dart' as dev;
 import 'config/firebase_options_prod.dart' as prod;
 
 // Boot progress tracking for debugging production crashes
@@ -62,10 +61,7 @@ Future<void> mainCommon({required String env, required String appName}) async {
       }
 
       final config = AppConfig.instance;
-      final options =
-          config.environment == 'production' || config.environment == 'prod'
-          ? prod.DefaultFirebaseOptions.currentPlatform
-          : dev.DefaultFirebaseOptions.currentPlatform;
+      final options = prod.DefaultFirebaseOptions.currentPlatform;
 
       _bootStep = '2. Initializing Firebase';
       AppLogger.info('🚀 [STARTUP] $_bootStep...');
