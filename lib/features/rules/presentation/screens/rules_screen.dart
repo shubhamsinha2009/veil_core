@@ -66,6 +66,12 @@ class RulesScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: AppDimens.paddingM),
                     _buildRuleItem(
+                      'Turn Timer',
+                      Icons.timer_outlined,
+                      '• 30 seconds per turn.\n• Auto-pass if time runs out.',
+                    ),
+                    const SizedBox(height: AppDimens.paddingM),
+                    _buildRuleItem(
                       'Pass-Cycle End (Key Rule)',
                       Icons.loop,
                       'If ALL players pass and the turn returns to the one who last played:\n• 🗑️ Entire pile is DISCARDED.\n• 🔄 Round ends.\n• 🎴 Same player starts next round with a new rank.',

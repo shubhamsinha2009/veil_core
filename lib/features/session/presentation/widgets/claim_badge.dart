@@ -3,13 +3,18 @@ import '../../../../core/engine/engine.dart';
 
 class ClaimBadge extends StatelessWidget {
   final GameMove lastMove;
+  final int? cardCount;
 
-  const ClaimBadge({super.key, required this.lastMove});
+  const ClaimBadge({
+    super.key,
+    required this.lastMove,
+    this.cardCount,
+  });
 
   @override
   Widget build(BuildContext context) {
     final rankSymbol = _getRankSymbol(lastMove.declaredRank);
-    final count = lastMove.actualUnits.length;
+    final count = cardCount ?? lastMove.actualUnits.length;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

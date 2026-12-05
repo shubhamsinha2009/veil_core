@@ -7,13 +7,20 @@ import '../bloc/session_state.dart';
 /// with event animations to prevent premature UI updates.
 class VisualSyncManager {
   final void Function(VoidCallback fn) setState;
+  final bool Function() isMounted;
 
   String? _visualActivePlayerId;
   int _lastHandledEventTimestamp = 0;
   Timer? _visualUpdateTimer;
   bool _isShuffling = false;
+  bool _isDisposed = false;
 
-  VisualSyncManager({required this.setState});
+  VisualSyncManager({
+    required this.setState,
+    bool Function()? isMounted,
+  }) : isMounted = isMounted ?? _alwaysMounted;
+
+  static bool _alwaysMounted() => true;
 
   String? get visualActivePlayerId => _visualActivePlayerId;
   int get lastHandledEventTimestamp => _lastHandledEventTimestamp;
@@ -26,6 +33,7 @@ class VisualSyncManager {
 
   /// Start or stop shuffling mask
   void setShuffling(bool value) {
+    if (_isDisposed || !isMounted()) return;
     setState(() {
       _isShuffling = value;
     });
@@ -43,11 +51,12 @@ class VisualSyncManager {
   /// Update the visual active player state, potentially with a delay
   void updateVisualActivePlayer(SessionBlocState state, {bool mounted = true}) {
     _visualUpdateTimer?.cancel();
+    if (_isDisposed || !mounted || !isMounted()) return;
 
     if (state.lastEvent == engine.SessionEventType.cardsPlayed) {
       // Delay update to wait for card flying animations (~1s)
       _visualUpdateTimer = Timer(const Duration(milliseconds: 1000), () {
-        if (mounted) {
+        if (!_isDisposed && mounted && isMounted()) {
           setState(() {
             _visualActivePlayerId = state.engineState.activeParticipantId;
           });
@@ -79,6 +88,7 @@ class VisualSyncManager {
   }
 
   void dispose() {
+    _isDisposed = true;
     _visualUpdateTimer?.cancel();
   }
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/dimens.dart';
 import '../../../../core/engine/engine.dart';
+import 'card_flip_view.dart';
 
 class UnitCard extends StatelessWidget {
   final Unit unit;
@@ -75,78 +76,37 @@ class UnitCard extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Stack(
-                    children: [
-                      // Glossy Overlay (Linear gradient for lighting)
-                      Positioned.fill(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Colors.white.withValues(alpha: 0.2),
-                                Colors.transparent,
-                                Colors.black.withValues(alpha: 0.05),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Back side if not revealed and not mine (though usually mine is shown)
-                      if (!isRevealed &&
-                          !isSelected &&
-                          unit.id.startsWith('bot_'))
-                        Container(color: const Color(0xFF2C2C2C)),
-
-                      // Top Left Rank & Suit
-                      Positioned(
-                        top: 5,
-                        left: 5,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              rankLabel,
-                              style: TextStyle(
-                                color: suitColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: isMultiChar ? 13 : 16,
-                                height: 1.0,
-                                letterSpacing: -0.5,
+                  child: CardFlipView(
+                    isFlipped: !isRevealed &&
+                        !isSelected &&
+                        unit.id.startsWith('bot_'),
+                    back: _buildCardBack(),
+                    front: Stack(
+                      children: [
+                        // Glossy Overlay (Linear gradient for lighting)
+                        Positioned.fill(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Colors.white.withValues(alpha: 0.2),
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.05),
+                                ],
                               ),
                             ),
-                            Icon(
-                              _getSuitIcon(unit.type),
-                              size: 11,
-                              color: suitColor,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Center Large Suit Watermark
-                      Center(
-                        child: Opacity(
-                          opacity: 0.08,
-                          child: Icon(
-                            _getSuitIcon(unit.type),
-                            size: width * 0.5,
-                            color: suitColor,
                           ),
                         ),
-                      ),
 
-                      // Bottom Right Rank (Inverted)
-                      Positioned(
-                        bottom: 5,
-                        right: 5,
-                        child: Transform.rotate(
-                          angle: 3.14159,
+                        // Top Left Rank & Suit
+                        Positioned(
+                          top: 5,
+                          left: 5,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 rankLabel,
@@ -155,55 +115,121 @@ class UnitCard extends StatelessWidget {
                                   fontWeight: FontWeight.bold,
                                   fontSize: isMultiChar ? 13 : 16,
                                   height: 1.0,
+                                  letterSpacing: -0.5,
                                 ),
+                              ),
+                              Icon(
+                                _getSuitIcon(unit.type),
+                                size: 11,
+                                color: suitColor,
                               ),
                             ],
                           ),
                         ),
-                      ),
 
-                      // Premium Glossy Highlight (Curved light)
-                      Positioned(
-                        top: -height * 0.4,
-                        left: -width * 0.5,
-                        child: Opacity(
-                          opacity: 0.15,
-                          child: Container(
-                            width: width * 1.5,
-                            height: height * 0.8,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
+                        // Center Large Suit Watermark
+                        Center(
+                          child: Opacity(
+                            opacity: 0.08,
+                            child: Icon(
+                              _getSuitIcon(unit.type),
+                              size: width * 0.5,
+                              color: suitColor,
                             ),
                           ),
                         ),
-                      ),
 
-                      // Selection Checkmark Overlay
-                      if (isSelected)
+                        // Bottom Right Rank (Inverted)
                         Positioned(
-                          top: 4,
-                          right: 4,
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFFFD700),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.check,
-                              size: 10,
-                              color: Colors.black,
+                          bottom: 5,
+                          right: 5,
+                          child: Transform.rotate(
+                            angle: 3.14159,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  rankLabel,
+                                  style: TextStyle(
+                                    color: suitColor,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: isMultiChar ? 13 : 16,
+                                    height: 1.0,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                    ],
+
+                        // Premium Glossy Highlight (Curved light)
+                        Positioned(
+                          top: -height * 0.4,
+                          left: -width * 0.5,
+                          child: Opacity(
+                            opacity: 0.15,
+                            child: Container(
+                              width: width * 1.5,
+                              height: height * 0.8,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Selection Checkmark Overlay
+                        if (isSelected)
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFFD700),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.check,
+                                size: 10,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildCardBack() {
+    return SizedBox.expand(
+      child: Container(
+        color: const Color(0xFF2C2C2C),
+        padding: const EdgeInsets.all(6),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 1,
+            ),
+          ),
+          child: Center(
+            child: Icon(
+              Icons.blur_on,
+              color: Colors.white.withValues(alpha: 0.12),
+              size: width * 0.4,
+            ),
+          ),
+        ),
       ),
     );
   }

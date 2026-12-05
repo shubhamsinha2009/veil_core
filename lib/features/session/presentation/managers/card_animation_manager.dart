@@ -9,13 +9,20 @@ import '../bloc/session_state.dart';
 /// Extracted from session_screen.dart to improve separation of concerns
 class CardAnimationManager {
   final void Function(VoidCallback fn) setState;
+  final bool Function() isMounted;
 
   final Map<String, GlobalKey> _avatarKeys = {SessionIds.me: GlobalKey()};
   final GlobalKey _pileKey = GlobalKey();
   final GlobalKey _stagingKey = GlobalKey();
   final List<FlyingCard> _flyingCards = [];
+  bool _isDisposed = false;
 
-  CardAnimationManager({required this.setState});
+  CardAnimationManager({
+    required this.setState,
+    bool Function()? isMounted,
+  }) : isMounted = isMounted ?? _alwaysMounted;
+
+  static bool _alwaysMounted() => true;
 
   // Getters for keys (used by widgets)
   Map<String, GlobalKey> get avatarKeys => _avatarKeys;
@@ -113,6 +120,7 @@ class CardAnimationManager {
 
     // Use addPostFrameCallback to ensure keys are rendered
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isDisposed || !isMounted() || !context.mounted) return;
       // DEBUG LOG: Check callback execution
       AppLogger.info(
         '[DEBUG] PostFrameCallback RUNNING for: $sourceId -> $targetId',
@@ -177,11 +185,13 @@ class CardAnimationManager {
         end += Offset(rnd.nextDouble() * 40 - 20, rnd.nextDouble() * 40 - 20);
       }
 
+      if (_isDisposed || !isMounted() || !context.mounted) return;
+
       if (start == Offset.zero || end == Offset.zero) {
         if (retryCount < 30) {
           // Retry more times if the layout isn't ready
           Future.delayed(const Duration(milliseconds: 50), () {
-            if (!context.mounted) return;
+            if (_isDisposed || !isMounted() || !context.mounted) return;
             triggerCardAnimation(
               context: context,
               sourceId: sourceId,
@@ -209,6 +219,7 @@ class CardAnimationManager {
       });
 
       Future.delayed(const Duration(milliseconds: 800), () {
+        if (_isDisposed || !isMounted()) return;
         setState(() {
           _flyingCards.removeWhere((anim) => anim.id == id);
         });
@@ -219,6 +230,7 @@ class CardAnimationManager {
 
   /// Clean up resources
   void dispose() {
+    _isDisposed = true;
     _flyingCards.clear();
     _avatarKeys.removeWhere((key, _) => key != SessionIds.me);
   }

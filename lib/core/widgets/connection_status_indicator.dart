@@ -3,42 +3,54 @@ import '../engine/domain/models/session_enums.dart';
 
 class ConnectionStatusIndicator extends StatelessWidget {
   final Stream<ConnectionStatus> statusStream;
+  final ConnectionStatus? initialStatus;
 
-  const ConnectionStatusIndicator({super.key, required this.statusStream});
+  const ConnectionStatusIndicator({
+    super.key,
+    required this.statusStream,
+    this.initialStatus,
+  });
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<ConnectionStatus>(
       stream: statusStream,
+      initialData: initialStatus,
       builder: (context, snapshot) {
-        final status = snapshot.data ?? ConnectionStatus.disconnected;
+        final status =
+            snapshot.data ?? initialStatus ?? ConnectionStatus.disconnected;
 
         if (status == ConnectionStatus.connected) {
           return const SizedBox.shrink(); // Hide when connected
         }
 
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          color: _getStatusColor(status),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: _getStatusColor(status).withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (status == ConnectionStatus.reconnecting)
+              if (status == ConnectionStatus.reconnecting ||
+                  status == ConnectionStatus.connecting) ...[
                 const SizedBox(
-                  width: 16,
-                  height: 16,
+                  width: 14,
+                  height: 14,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor: AlwaysStoppedAnimation(Colors.white),
                   ),
                 ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Text(
                 _getStatusMessage(status),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

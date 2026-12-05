@@ -101,6 +101,14 @@ class HandlerSyncRequested extends SessionEvent {
   const HandlerSyncRequested();
 }
 
+class SessionStatsUpdated extends SessionEvent {
+  final int currentCoins;
+  const SessionStatsUpdated(this.currentCoins);
+
+  @override
+  List<Object?> get props => [currentCoins];
+}
+
 // -- Error Events --
 class SessionErrorOccurred extends SessionEvent {
   final Failure error;

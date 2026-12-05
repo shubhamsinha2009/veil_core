@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/engine/engine.dart' as engine;
 import '../bloc/session_state.dart';
@@ -11,6 +11,7 @@ import '../widgets/floating_emoji_layer.dart';
 import '../managers/visual_sync_manager.dart';
 import '../../../../core/di/service_locator.dart' as di;
 import '../../../../core/constants/sound_assets.dart';
+import '../../../../core/services/audio/audio_service_interface.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/session_bloc.dart';
 import '../bloc/session_event.dart';
@@ -23,6 +24,7 @@ class GameEventHandler {
   final VisualSyncManager visualSync;
   final void Function(VoidCallback fn) setState;
   final List<FloatingEmoji> activeEmojis;
+  final bool Function() isMounted;
 
   GameEventHandler({
     required this.cardAnimations,
@@ -30,9 +32,27 @@ class GameEventHandler {
     required this.visualSync,
     required this.setState,
     required this.activeEmojis,
-  });
+    bool Function()? isMounted,
+  }) : isMounted = isMounted ?? _alwaysMounted;
+
+  static bool _alwaysMounted() => true;
 
   int _lastShufflingTriggeredAt = 0;
+  Timer? _shuffleSafetyTimer;
+  bool _isDisposed = false;
+
+  void dispose() {
+    _isDisposed = true;
+    _shuffleSafetyTimer?.cancel();
+  }
+
+  void _triggerHaptic(HapticType type) {
+    try {
+      final enabled = di.sl.storageService.getBool('pref_haptics') ?? true;
+      if (!enabled) return;
+      di.sl.audioService.triggerHaptic(type);
+    } catch (_) {}
+  }
 
   /// Handle a game event by type
   void handleEvent(
@@ -74,7 +94,7 @@ class GameEventHandler {
   void _handlePassed(BuildContext context, SessionBlocState state) {
     if (state.lastEventActorId != null) {
       final isMe = state.lastEventActorId == SessionIds.me;
-      HapticFeedback.lightImpact();
+      _triggerHaptic(HapticType.light);
 
       // Get clean player name from participant object
       String name;
@@ -104,7 +124,7 @@ class GameEventHandler {
 
   void _handleBluffCalled(BuildContext context, SessionBlocState state) {
     if (state.lastEventActorId != null) {
-      HapticFeedback.mediumImpact();
+      _triggerHaptic(HapticType.medium);
 
       // Get challenger name
       String name;
@@ -146,7 +166,7 @@ class GameEventHandler {
           'count': state.lastEventCardCount,
         },
       );
-      HapticFeedback.selectionClick();
+      _triggerHaptic(HapticType.light);
       cardAnimations.triggerCardAnimation(
         context: context,
         sourceId: isMe ? SessionIds.staging : state.lastEventActorId!,
@@ -158,7 +178,7 @@ class GameEventHandler {
 
   void _handleCardsPickedUp(BuildContext context, SessionBlocState state) {
     if (state.lastEventActorId != null) {
-      HapticFeedback.mediumImpact();
+      _triggerHaptic(HapticType.medium);
 
       // Determine bluff result color
       final Color feedbackColor;
@@ -193,7 +213,7 @@ class GameEventHandler {
   }
 
   void _handleShuffling(BuildContext context, SessionBlocState state) {
-    HapticFeedback.lightImpact();
+    _triggerHaptic(HapticType.light);
 
     // Debounce: Ignore duplicate shuffling events within 5 seconds
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -206,12 +226,26 @@ class GameEventHandler {
     // Enable visual mask to hide hand during shuffling
     visualSync.setShuffling(true);
 
+    // Safety timeout: always reveal hand even if app backgrounded or ticker pauses
+    _shuffleSafetyTimer?.cancel();
+    _shuffleSafetyTimer = Timer(const Duration(milliseconds: 2000), () {
+      if (_isDisposed || !isMounted()) return;
+      if (visualSync.isShuffling) {
+        AppLogger.warning('Shuffling: Safety timeout reached, clearing mask');
+        visualSync.setShuffling(false);
+      }
+    });
+
     // Check user setting for shuffle animation
-    final shouldAnimate =
-        di.sl.storageService.getBool('pref_shuffle_animation') ?? true;
+    bool shouldAnimate = true;
+    try {
+      shouldAnimate =
+          di.sl.storageService.getBool('pref_shuffle_animation') ?? true;
+    } catch (_) {}
 
     if (!shouldAnimate) {
       AppLogger.info('Shuffling: Animation disabled by user preference');
+      _shuffleSafetyTimer?.cancel();
       visualSync.setShuffling(false);
       return;
     }
@@ -220,19 +254,24 @@ class GameEventHandler {
     final participants = state.engineState.participants;
     if (participants.isEmpty) {
       AppLogger.warning('Shuffling: No participants found to deal cards to');
+      _shuffleSafetyTimer?.cancel();
       visualSync.setShuffling(false);
       return;
     }
 
-    final totalCards = 52;
+    // Do not increment participant counts if authoritative counts already exist
+    final hasAuthoritativeCounts =
+        state.engineState.myHand.isNotEmpty ||
+        participants.any((p) => p.unitCount > 0);
+
+    const totalCards = 52;
     // Calculate cards per player
     final cardsPerPlayer = totalCards ~/ participants.length;
     AppLogger.info(
       'Shuffling: Starting deal animation for ${participants.length} players, $cardsPerPlayer cards each',
     );
 
-    final dealIntervalMs =
-        80; // Increased slightly for better visual separation since multiple cards fly
+    const dealIntervalMs = 80;
     final totalSteps = cardsPerPlayer * participants.length;
     int completedSteps = 0;
 
@@ -241,15 +280,17 @@ class GameEventHandler {
 
       // Play sound per wave (not per card, to avoid clipping/loudness)
       Future.delayed(Duration(milliseconds: currentDelay), () {
-        if (!context.mounted) return;
-        di.sl.audioService.playSfx(SoundAssets.dealCard);
+        if (_isDisposed || !isMounted() || !context.mounted) return;
+        try {
+          di.sl.audioService.playSfx(SoundAssets.dealCard);
+        } catch (_) {}
       });
 
       for (int pIdx = 0; pIdx < participants.length; pIdx++) {
         final participant = participants[pIdx];
 
         Future.delayed(Duration(milliseconds: currentDelay), () {
-          if (!context.mounted) return;
+          if (_isDisposed || !isMounted() || !context.mounted) return;
 
           // Add a small radial offset at the source so cards in a wave don't perfectly overlap
           final angle = (pIdx / participants.length) * 2 * math.pi;
@@ -267,14 +308,17 @@ class GameEventHandler {
                 .getCenterOffset(cardAnimations.pileKey, context)
                 .translate(sourceOffset.dx, sourceOffset.dy),
             onComplete: () {
-              if (context.mounted) {
+              if (_isDisposed || !isMounted() || !context.mounted) return;
+              if (visualSync.isShuffling && !hasAuthoritativeCounts) {
                 context.read<SessionBloc>().add(
                   VisualCardIncrement(participant.id),
                 );
+              }
 
-                completedSteps++;
-                if (completedSteps >= totalSteps) {
-                  // Final reveal
+              completedSteps++;
+              if (completedSteps >= totalSteps) {
+                _shuffleSafetyTimer?.cancel();
+                if (visualSync.isShuffling) {
                   visualSync.setShuffling(false);
                 }
               }
@@ -283,7 +327,7 @@ class GameEventHandler {
 
           // Add subtle haptic feedback on every deal cycle (for first player) to keep rhythm
           if (participant == participants.first) {
-            HapticFeedback.selectionClick();
+            _triggerHaptic(HapticType.light);
           }
         });
       }
@@ -307,7 +351,7 @@ class GameEventHandler {
         rnd.nextDouble() * size.height,
       );
       Future.delayed(Duration(milliseconds: i * 40), () {
-        if (!context.mounted) return;
+        if (_isDisposed || !isMounted() || !context.mounted) return;
         cardAnimations.triggerCardAnimation(
           context: context,
           sourceId: SessionIds.pile,
@@ -328,14 +372,15 @@ class GameEventHandler {
           : cardAnimations.avatarKeys[senderId];
 
       if (sourceKey != null) {
-        final emojiChar =
-            state.chatMessages.lastWhere(
-              (m) => m['type'] == 'emoji',
-            )['emojiId'] ??
-            '😊';
+        final emojiMsg = state.chatMessages.lastWhere(
+          (m) => m['type'] == 'emoji',
+          orElse: () => const {},
+        );
+        final emojiChar = (emojiMsg['emojiId'] as String?) ?? '😊';
         final position = cardAnimations.getCenterOffset(sourceKey, context);
         final id = DateTime.now().microsecondsSinceEpoch.toString();
 
+        if (_isDisposed || !isMounted()) return;
         setState(() {
           activeEmojis.add(
             FloatingEmoji(id: id, emoji: emojiChar, position: position),
@@ -343,6 +388,7 @@ class GameEventHandler {
         });
 
         Future.delayed(const Duration(seconds: 2), () {
+          if (_isDisposed || !isMounted()) return;
           setState(() {
             activeEmojis.removeWhere((e) => e.id == id);
           });

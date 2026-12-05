@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/di/service_locator.dart' as di;
+import '../../../../core/services/audio/audio_service_interface.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../bloc/session_bloc.dart';
 import '../bloc/session_state.dart';
 
 import '../../../../core/engine/engine.dart' as engine;
+import '../../../../core/engine/data/handlers/websocket_session_handler.dart';
 import '../widgets/session_view.dart';
 import '../../../../core/notifications/bloc/app_notification_bloc.dart';
 import '../../../../core/notifications/bloc/app_notification_event.dart';
@@ -37,21 +40,36 @@ class _SessionScreenState extends State<SessionScreen>
   bool _showEmoji = false;
   final List<FloatingEmoji> _activeEmojis = [];
   bool? _isWebSocket;
+  bool _clientReadySignaled = false;
+  Timer? _entryReadyFallbackTimer;
+
+  void _signalClientReadyOnce() {
+    if (_clientReadySignaled || !mounted) return;
+    _clientReadySignaled = true;
+    context.read<SessionBloc>().handler.signalClientReady();
+  }
 
   @override
   void initState() {
     super.initState();
 
     // Initialize managers
-    _cardAnimations = CardAnimationManager(setState: setState);
+    _cardAnimations = CardAnimationManager(
+      setState: setState,
+      isMounted: () => mounted,
+    );
     _turnPopups = TurnPopupManager(setState: setState);
-    _visualSync = VisualSyncManager(setState: setState);
+    _visualSync = VisualSyncManager(
+      setState: setState,
+      isMounted: () => mounted,
+    );
     _eventHandler = GameEventHandler(
       cardAnimations: _cardAnimations,
       turnPopups: _turnPopups,
       visualSync: _visualSync,
       setState: setState,
       activeEmojis: _activeEmojis,
+      isMounted: () => mounted,
     );
     _navigation = NavigationHandler(
       context: context,
@@ -67,10 +85,13 @@ class _SessionScreenState extends State<SessionScreen>
       duration: SessionDurations.entryAnimationDuration,
     );
     AppLogger.sessionEvent('Screen initialized');
-    _entryController.forward().then((_) {
-      if (mounted) {
-        context.read<SessionBloc>().handler.signalClientReady();
-      }
+    _entryReadyFallbackTimer = Timer(
+      SessionDurations.entryAnimationDuration + const Duration(milliseconds: 300),
+      _signalClientReadyOnce,
+    );
+    _entryController.forward().whenCompleteOrCancel(() {
+      _entryReadyFallbackTimer?.cancel();
+      _signalClientReadyOnce();
     });
 
     // Check for missed initial events (e.g. shuffling)
@@ -99,15 +120,17 @@ class _SessionScreenState extends State<SessionScreen>
     super.didChangeDependencies();
     if (_isWebSocket == null) {
       final args = ModalRoute.of(context)?.settings.arguments;
-      _isWebSocket = args is Map && args['useWebSocket'] == true;
+      final handler = context.read<SessionBloc>().handler;
+      _isWebSocket =
+          (args is Map && args['useWebSocket'] == true) ||
+          handler is WebSocketSessionHandler;
     }
   }
 
   @override
   void dispose() {
-    // Note: Leave logic is now handled largely by Bloc/Handler, but clean exit is good.
-    // However, Bloc should manage session lifecycle via events if needed.
-    // For now, Managers need disposal.
+    _entryReadyFallbackTimer?.cancel();
+    _eventHandler.dispose();
     _visualSync.dispose();
     _entryController.dispose();
     _turnPopups.dispose();
@@ -121,11 +144,14 @@ class _SessionScreenState extends State<SessionScreen>
     } else if (effect is SessionShowTurnPopup) {
       _turnPopups.showPopup(effect.message);
     } else if (effect is SessionTriggerHaptic) {
-      if (effect.isLight) {
-        HapticFeedback.lightImpact();
-      } else {
-        HapticFeedback.mediumImpact();
-      }
+      try {
+        final enabled = di.sl.storageService.getBool('pref_haptics') ?? true;
+        if (enabled) {
+          di.sl.audioService.triggerHaptic(
+            effect.isLight ? HapticType.light : HapticType.medium,
+          );
+        }
+      } catch (_) {}
     } else if (effect is SessionShowSnackBar) {
       context.read<AppNotificationBloc>().add(
         effect.isError
@@ -189,6 +215,7 @@ class _SessionScreenState extends State<SessionScreen>
               activeEmojis: _activeEmojis,
               showChat: _showChat,
               showEmoji: _showEmoji,
+              isWebSocket: _isWebSocket == true,
               onToggleChat: () => setState(() {
                 _showChat = !_showChat;
                 if (_showChat) _showEmoji = false;

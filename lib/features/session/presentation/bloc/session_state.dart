@@ -61,6 +61,10 @@ class SessionBlocState extends Equatable {
   // -- Match Statistics --
   final MatchStats matchStats;
   final DateTime? gameStartTime;
+  final Duration? finalMatchDuration;
+  final int? initialCoins;
+  final int? coinsEarned;
+  final int serverTimeOffsetSeconds;
 
   // -- Error State --
   final Failure? failure;
@@ -86,6 +90,10 @@ class SessionBlocState extends Equatable {
     required this.typingStatus,
     required this.matchStats,
     this.gameStartTime,
+    this.finalMatchDuration,
+    this.initialCoins,
+    this.coinsEarned,
+    this.serverTimeOffsetSeconds = 0,
     this.failure,
     this.effect,
   });
@@ -103,6 +111,10 @@ class SessionBlocState extends Equatable {
     chatMessages: const [],
     typingStatus: const {},
     matchStats: const MatchStats(),
+    finalMatchDuration: null,
+    initialCoins: null,
+    coinsEarned: null,
+    serverTimeOffsetSeconds: 0,
     effect: null,
   );
 
@@ -124,11 +136,18 @@ class SessionBlocState extends Equatable {
     Map<String, bool>? typingStatus,
     MatchStats? matchStats,
     DateTime? gameStartTime,
+    Duration? finalMatchDuration,
+    int? initialCoins,
+    int? coinsEarned,
+    int? serverTimeOffsetSeconds,
     Failure? failure,
     bool clearStagedRank = false,
     bool clearLastMove = false,
     bool clearFailure = false,
     bool clearGameStartTime = false,
+    bool clearFinalMatchDuration = false,
+    bool clearInitialCoins = false,
+    bool clearCoinsEarned = false,
     SessionSideEffect? Function()? effect,
   }) {
     return SessionBlocState(
@@ -151,6 +170,15 @@ class SessionBlocState extends Equatable {
       gameStartTime: clearGameStartTime
           ? null
           : (gameStartTime ?? this.gameStartTime),
+      finalMatchDuration: clearFinalMatchDuration
+          ? null
+          : (finalMatchDuration ?? this.finalMatchDuration),
+      initialCoins: clearInitialCoins
+          ? null
+          : (initialCoins ?? this.initialCoins),
+      coinsEarned: clearCoinsEarned ? null : (coinsEarned ?? this.coinsEarned),
+      serverTimeOffsetSeconds:
+          serverTimeOffsetSeconds ?? this.serverTimeOffsetSeconds,
       failure: clearFailure ? null : (failure ?? this.failure),
       effect: effect != null ? effect() : this.effect,
     );
@@ -182,6 +210,10 @@ class SessionBlocState extends Equatable {
 
   bool get canSubmit {
     if (!isMyTurn) return false;
+    if (engineState.currentPhase != engine.SessionPhase.thinking &&
+        engineState.currentPhase != engine.SessionPhase.challenging) {
+      return false;
+    }
     if (selectedUnitIds.isEmpty) return false;
     if (!isRoundSet && stagedRank == null) return false;
     return true;
@@ -206,6 +238,10 @@ class SessionBlocState extends Equatable {
     typingStatus,
     matchStats,
     gameStartTime,
+    finalMatchDuration,
+    initialCoins,
+    coinsEarned,
+    serverTimeOffsetSeconds,
     failure,
     effect,
   ];

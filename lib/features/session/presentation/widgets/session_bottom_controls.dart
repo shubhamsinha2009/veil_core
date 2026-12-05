@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/di/service_locator.dart' as di;
 import '../bloc/session_bloc.dart';
 import '../bloc/session_event.dart';
 import '../bloc/session_state.dart';
@@ -14,6 +15,63 @@ class SessionBottomControls extends StatelessWidget {
     required this.state,
     required this.myAvatarKey,
   });
+
+  bool _isConfirmBluffEnabled() {
+    try {
+      return di.sl.storageService.getBool('pref_confirm_bluff') ?? true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _handleChallengePressed(
+    BuildContext context,
+    SessionBloc bloc,
+  ) async {
+    if (!_isConfirmBluffEnabled()) {
+      bloc.add(ChallengeRaiseRequested());
+      return;
+    }
+
+    final rankLabel = state.lastMove?.declaredRank.name.toUpperCase() ?? '';
+    final pileCount = state.pileCount;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text(
+          'Call Bluff?',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          rankLabel.isNotEmpty
+              ? 'Challenge the last move (${rankLabel}s)? If they told the truth, you pick up the $pileCount-card pile.'
+              : 'Challenge the last move? If they told the truth, you pick up the pile.',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'Call Bluff',
+              style: TextStyle(
+                color: Color(0xFFD32F2F),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      bloc.add(ChallengeRaiseRequested());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,10 +204,10 @@ class SessionBottomControls extends StatelessWidget {
                   height: 52,
                   child: ElevatedButton(
                     onPressed: (isRoundSet && isMyTurn)
-                        ? () => bloc.add(ChallengeRaiseRequested())
+                        ? () => _handleChallengePressed(context, bloc)
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isRoundSet
+                      backgroundColor: (isRoundSet && isMyTurn)
                           ? const Color(0xFFD32F2F)
                           : const Color(0xFF1E1E1E),
                       shape: RoundedRectangleBorder(
@@ -160,7 +218,9 @@ class SessionBottomControls extends StatelessWidget {
                     child: Text(
                       "BLUFF",
                       style: TextStyle(
-                        color: isRoundSet ? Colors.white : Colors.white10,
+                        color: (isRoundSet && isMyTurn)
+                            ? Colors.white
+                            : Colors.white10,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
