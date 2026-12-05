@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tower_http::{
-    cors::{Any, CorsLayer},
+    cors::{AllowOrigin, Any, CorsLayer},
     services::ServeDir,
 };
 use tracing::warn;
@@ -45,6 +45,7 @@ pub fn build_router(state: AppState) -> Router {
     let _ = std::fs::create_dir_all(upload_dir.join("avatars"));
 
     let admin_routes = Router::new()
+        .route("/ping", get(admin_ping))
         .route("/stats", get(admin_stats))
         .route("/rooms", get(admin_rooms))
         .route("/rooms/close", post(admin_close_room))
@@ -55,8 +56,21 @@ pub fn build_router(state: AppState) -> Router {
             admin_auth_middleware,
         ));
 
+    let allowed_origins: Vec<HeaderValue> = state
+        .config
+        .allowed_origins
+        .iter()
+        .filter_map(|origin| match HeaderValue::from_str(origin) {
+            Ok(val) => Some(val),
+            Err(err) => {
+                warn!(origin = %origin, error = %err, "Ignoring invalid ALLOWED_ORIGINS entry");
+                None
+            }
+        })
+        .collect();
+
     let cors = CorsLayer::new()
-        .allow_origin(Any)
+        .allow_origin(AllowOrigin::list(allowed_origins))
         .allow_methods(Any)
         .allow_headers(Any);
 
@@ -70,7 +84,6 @@ pub fn build_router(state: AppState) -> Router {
             "/api/user/avatar",
             post(upload_avatar).layer(DefaultBodyLimit::max(MAX_AVATAR_BYTES + 4096)),
         )
-        .route("/api/admin/ping", get(admin_ping))
         .nest("/api/admin", admin_routes)
         .nest_service("/uploads", ServeDir::new(upload_dir))
         .layer(middleware::from_fn(nosniff_uploads))

@@ -17,7 +17,7 @@ impl FeatureFlags {
         Self {
             enable_daily_challenges: env_bool("ENABLE_DAILY_CHALLENGES", true),
             enable_tournaments: env_bool("ENABLE_TOURNAMENTS", false),
-            enable_admin_dashboard: env_bool("ENABLE_ADMIN_DASHBOARD", true),
+            enable_admin_dashboard: env_bool("ENABLE_ADMIN_DASHBOARD", false),
             enable_voice_chat: env_bool("ENABLE_VOICE_CHAT", false),
             enable_game_chat: env_bool("ENABLE_GAME_CHAT", false),
         }
