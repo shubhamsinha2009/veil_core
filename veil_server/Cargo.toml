@@ -2,7 +2,6 @@
 name = "veil_server"
 version = "1.0.6"
 edition = "2024"
-rust-version = "1.100.1"
 description = "Rust multiplayer backend for Veil (Bluff)"
 
 [dependencies]
