@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../../../../core/config/app_config.dart';
 
 import '../../domain/handlers/game_session_handler.dart';
 import '../../domain/handlers/voice_session_handler.dart';
@@ -355,6 +358,28 @@ class WebSocketSessionHandler extends GameSessionHandler
   List<FriendRecord> get currentFriends => _friends;
   @override
   set currentFriends(List<FriendRecord> value) => _friends = value;
+
+  /// Refreshes the user's stats/coin balance from the REST API and notifies listeners.
+  Future<void> refreshStats(String userId) async {
+    if (userId.isEmpty) return;
+    try {
+      final uri = Uri.parse('${AppConfig.instance.apiBaseUrl}/users/$userId');
+      final response = await http.get(uri).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final statsJson = data['stats'];
+        if (statsJson is Map<String, dynamic>) {
+          final updated = UserStats.fromJson(statsJson);
+          _lastStats = updated;
+          if (!_statsController.isClosed) {
+            _statsController.add(updated);
+          }
+        }
+      }
+    } catch (e) {
+      AppLogger.warning('Failed to refresh stats: $e');
+    }
+  }
 
   // --- Voice Interface Bridge ---
   @override

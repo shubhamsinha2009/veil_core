@@ -8,7 +8,9 @@ import '../../../../core/services/audio/audio_service_interface.dart';
 import '../../../../core/services/services.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/constants/sound_assets.dart';
+import '../../../../core/engine/domain/models/session_enums.dart';
 import '../../../../core/engine/domain/models/session_state.dart';
+import '../../../auth/domain/models/user_stats.dart';
 import 'home_event.dart';
 import 'home_state.dart';
 
@@ -99,6 +101,17 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
   }
 
+  static const int _minEntryCoins = 100;
+
+  bool _hasSufficientCoins(UserStats? stats, Emitter<HomeState> emit) {
+    final coins = stats?.coins ?? 0;
+    if (coins < _minEntryCoins) {
+      _emitEffect(emit, HomeShowInsufficientCoinsDialog());
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _onPlayOnlineClicked(
     HomePlayOnlineClicked event,
     Emitter<HomeState> emit,
@@ -109,12 +122,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return;
     }
 
-    // Check Coin Balance
-    final coins = event.stats?.coins ?? 0;
-    if (coins < 100) {
-      _emitEffect(emit, HomeShowInsufficientCoinsDialog());
-      return;
-    }
+    if (!_hasSufficientCoins(event.stats, emit)) return;
 
     _emitEffect(emit, HomeNavigateTo('/matchmaking'));
   }
@@ -123,7 +131,15 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     HomeRejoinGameConfirmed event,
     Emitter<HomeState> emit,
   ) async {
-    _emitEffect(emit, HomeNavigateTo('/matchmaking'));
+    final phase = _sessionHandler.currentSessionState.currentPhase;
+    if (phase == SessionPhase.lobby) {
+      _emitEffect(emit, HomeNavigateTo('/lobby'));
+    } else {
+      _emitEffect(
+        emit,
+        HomeNavigateTo('/session', arguments: const {'useWebSocket': true}),
+      );
+    }
   }
 
   Future<void> _onNewGameConfirmed(
@@ -140,6 +156,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     Emitter<HomeState> emit,
   ) async {
     if (FeatureFlags.enablePrivateRooms) {
+      if (!_hasSufficientCoins(event.stats, emit)) return;
       _emitEffect(emit, HomeNavigateTo('/create_room'));
     } else {
       _emitEffect(
@@ -159,6 +176,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     Emitter<HomeState> emit,
   ) async {
     if (FeatureFlags.enablePrivateRooms) {
+      if (!_hasSufficientCoins(event.stats, emit)) return;
       _emitEffect(emit, HomeNavigateTo('/join_room'));
     } else {
       _emitEffect(

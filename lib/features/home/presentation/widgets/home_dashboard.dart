@@ -97,7 +97,7 @@ class HomeDashboard extends StatelessWidget {
                       hasActiveSession: homeState.hasActiveSession,
                     ),
                     const SizedBox(height: 24),
-                    HomePrivateRoomSection(palette: palette),
+                    HomePrivateRoomSection(palette: palette, stats: stats),
                     const SizedBox(height: 48),
                     Row(
                       children: [

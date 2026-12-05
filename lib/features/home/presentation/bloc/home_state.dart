@@ -51,9 +51,10 @@ abstract class HomeSideEffect extends Equatable {
 
 class HomeNavigateTo extends HomeSideEffect {
   final String route;
-  HomeNavigateTo(this.route);
+  final Object? arguments;
+  HomeNavigateTo(this.route, {this.arguments});
   @override
-  List<Object?> get props => [route];
+  List<Object?> get props => [route, arguments];
 }
 
 class HomeShowRejoinDialog extends HomeSideEffect {}
