@@ -27,6 +27,10 @@ class AuthRepository {
 
   User? get currentUser => _firebaseAuth.currentUser;
 
+  Future<String?> getIdToken({bool forceRefresh = false}) async {
+    return _firebaseAuth.currentUser?.getIdToken(forceRefresh);
+  }
+
   Future<UserCredential> signInWithGoogle() async {
     AppLogger.info('Auth: Starting Google Sign-In');
     try {
@@ -101,18 +105,25 @@ class AuthRepository {
     if (user != null) {
       try {
         await user.delete();
-        await _ensureGoogleInitialized();
-        await _googleSignIn.signOut();
+        await _revokeGoogleGrant();
       } on FirebaseAuthException catch (e) {
         if (e.code == 'requires-recent-login') {
           await reauthenticate();
           await user.delete();
-          await _ensureGoogleInitialized();
-          await _googleSignIn.signOut();
+          await _revokeGoogleGrant();
         } else {
           rethrow;
         }
       }
+    }
+  }
+
+  Future<void> _revokeGoogleGrant() async {
+    await _ensureGoogleInitialized();
+    try {
+      await _googleSignIn.disconnect();
+    } catch (_) {
+      await _googleSignIn.signOut();
     }
   }
 }

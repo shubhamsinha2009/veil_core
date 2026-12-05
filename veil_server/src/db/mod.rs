@@ -1322,4 +1322,15 @@ mod tests {
         let err = db.update_coins_directly("poor", -100).await.unwrap_err();
         assert!(matches!(err, DbError::InsufficientFunds));
     }
+
+    #[tokio::test]
+    async fn delete_user_removes_user_rows() {
+        let db = Database::connect(":memory:").await.unwrap();
+        db.get_or_create_user("u1", "Player1").await.unwrap();
+        db.update_challenge_progress("u1", "wins", 1).await.unwrap();
+
+        db.delete_user("u1").await.unwrap();
+
+        assert!(db.get_user_by_id("u1").await.unwrap().is_none());
+    }
 }

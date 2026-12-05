@@ -149,11 +149,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, themeState) {
-        final palette = AppColors.getPalette(themeState.mode);
+    return BlocListener<AuthBloc, AuthState>(
+      listener: (context, authState) {
+        if (authState is Unauthenticated) {
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            '/splash',
+            (route) => false,
+          );
+        } else if (authState is AuthFailure) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(authState.failure.message)),
+          );
+        }
+      },
+      child: BlocBuilder<ThemeBloc, ThemeState>(
+        builder: (context, themeState) {
+          final palette = AppColors.getPalette(themeState.mode);
 
-        return Scaffold(
+          return Scaffold(
           backgroundColor: palette.background,
           appBar: _buildAppBar(palette),
           body: SafeArea(
@@ -316,8 +330,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -466,11 +481,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () {
               Navigator.pop(context);
               context.read<AuthBloc>().add(DeleteAccountRequested());
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                '/splash',
-                (route) => false,
-              );
             },
             child: const Text('DELETE FOREVER'),
           ),

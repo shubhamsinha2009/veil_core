@@ -18,7 +18,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
@@ -160,6 +160,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/user/avatar",
             post(upload_avatar).layer(DefaultBodyLimit::max(MAX_AVATAR_BYTES + 4096)),
         )
+        .route("/api/user", delete(delete_user_account))
         .nest("/api/admin", admin_routes)
         .nest_service("/uploads", ServeDir::new(upload_dir))
         .layer(middleware::from_fn(nosniff_uploads))
@@ -392,10 +393,7 @@ async fn upload_avatar(
             return (StatusCode::INTERNAL_SERVER_ERROR, "Storage error").into_response();
         }
 
-        let safe_uid: String = uid
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-            .collect();
+        let safe_uid = sanitize_uid(&uid);
         let seq = AVATAR_SEQ.fetch_add(1, Ordering::Relaxed);
         let filename = format!("{safe_uid}_{}_{seq}.{ext}", Utc::now().timestamp_millis());
         let file_path = avatars_dir.join(&filename);
@@ -426,6 +424,47 @@ async fn upload_avatar(
     }
 
     (StatusCode::BAD_REQUEST, "Missing file field").into_response()
+}
+
+fn sanitize_uid(uid: &str) -> String {
+    uid.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect()
+}
+
+async fn delete_user_account(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let uid = match verify_bearer_user(&state, &headers).await {
+        Ok(uid) => uid,
+        Err(resp) => return resp,
+    };
+
+    if let Err(e) = state.manager.db.delete_user(&uid).await {
+        warn!("Delete account failed for {}: {}", uid, e);
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to delete account data",
+        )
+            .into_response();
+    }
+
+    state.manager.evict_deleted_user(&uid).await;
+
+    // Best-effort cleanup of uploaded avatar files for this user
+    let safe_uid = sanitize_uid(&uid);
+    let prefix = format!("{safe_uid}_");
+    let avatars_dir = state.config.upload_dir.join("avatars");
+    if let Ok(mut entries) = tokio::fs::read_dir(&avatars_dir).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if let Some(name) = entry.file_name().to_str()
+                && let Some(rest) = name.strip_prefix(&prefix)
+                && rest.chars().next().is_some_and(|c| c.is_ascii_digit())
+            {
+                let _ = tokio::fs::remove_file(entry.path()).await;
+            }
+        }
+    }
+
+    Json(json!({ "status": "deleted" })).into_response()
 }
 
 fn validated_image_ext(content_type: &str, bytes: &[u8]) -> Option<&'static str> {

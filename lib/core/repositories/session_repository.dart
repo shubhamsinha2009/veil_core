@@ -32,7 +32,7 @@ abstract class SessionRepository {
   Future<void> leaveRoom();
 
   /// Request account deletion from backend
-  Future<void> deleteAccount();
+  Future<void> deleteAccount(String authToken);
 
   /// Dispose resources
   Future<void> dispose();
