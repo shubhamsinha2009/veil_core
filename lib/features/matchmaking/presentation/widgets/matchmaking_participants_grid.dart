@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../core/engine/engine.dart';
 import '../../../../core/constants/game_constants.dart';
 import 'participant_card.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../bloc/session_state.dart';
 import '../utils/session_constants.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../domain/models/match_stats.dart';
 import 'session_history_list.dart';
 

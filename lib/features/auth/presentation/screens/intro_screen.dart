@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'intro_mood_page.dart';
 import 'intro_hint_page.dart';
 import 'intro_entry_page.dart';
