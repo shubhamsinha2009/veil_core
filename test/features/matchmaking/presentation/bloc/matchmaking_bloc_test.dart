@@ -29,10 +29,14 @@ void main() {
     ).thenReturn(ConnectionStatus.disconnected);
     when(
       () => mockHandler.connectionStatusStream,
-    ).thenReturn(const Stream.empty());
-    when(() => mockHandler.errorStream).thenReturn(const Stream.empty());
-    when(() => mockHandler.sessionStateStream).thenReturn(const Stream.empty());
-    when(() => mockHandler.roomEventStream).thenReturn(const Stream.empty());
+    ).thenAnswer((_) => const Stream.empty());
+    when(() => mockHandler.errorStream).thenAnswer((_) => const Stream.empty());
+    when(
+      () => mockHandler.sessionStateStream,
+    ).thenAnswer((_) => const Stream.empty());
+    when(
+      () => mockHandler.roomEventStream,
+    ).thenAnswer((_) => const Stream.empty());
     when(() => mockHandler.currentState).thenReturn(
       const SessionState(
         roomId: '000',
@@ -82,7 +86,20 @@ void main() {
               (s) => s.error,
               'error',
               contains('Authentication required'),
+            )
+            .having(
+              (s) => s.effect,
+              'effect',
+              isA<MatchmakingShowSnackBar>(),
             ),
+        isA<MatchmakingState>()
+            .having((s) => s.isConnecting, 'isConnecting', false)
+            .having(
+              (s) => s.error,
+              'error',
+              contains('Authentication required'),
+            )
+            .having((s) => s.effect, 'effect', isNull),
       ],
     );
 
@@ -105,11 +122,16 @@ void main() {
       build: () => matchmakingBloc,
       act: (bloc) => bloc.add(MatchFound()),
       expect: () => [
-        isA<MatchmakingState>().having(
-          (s) => s.isMatchFound,
-          'isMatchFound',
-          true,
-        ),
+        isA<MatchmakingState>()
+            .having((s) => s.isMatchFound, 'isMatchFound', true)
+            .having(
+              (s) => s.effect,
+              'effect',
+              isA<MatchmakingNavigateToSession>(),
+            ),
+        isA<MatchmakingState>()
+            .having((s) => s.isMatchFound, 'isMatchFound', true)
+            .having((s) => s.effect, 'effect', isNull),
       ],
     );
   });

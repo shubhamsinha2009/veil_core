@@ -92,6 +92,12 @@ void main() {
           'selectedUnitIds',
           ['u1'],
         ),
+        isA<SessionBlocState>().having(
+          (s) => s.effect,
+          'effect',
+          isA<SessionTriggerHaptic>(),
+        ),
+        isA<SessionBlocState>().having((s) => s.effect, 'effect', isNull),
       ],
     );
 
@@ -108,6 +114,12 @@ void main() {
           'selectedUnitIds',
           ['u2'],
         ),
+        isA<SessionBlocState>().having(
+          (s) => s.effect,
+          'effect',
+          isA<SessionTriggerHaptic>(),
+        ),
+        isA<SessionBlocState>().having((s) => s.effect, 'effect', isNull),
       ],
     );
 
@@ -121,6 +133,12 @@ void main() {
         isA<SessionBlocState>()
             .having((s) => s.stagedRank, 'stagedRank', engine.UnitRank.ace)
             .having((s) => s.isSelectingRank, 'isSelectingRank', false),
+        isA<SessionBlocState>().having(
+          (s) => s.effect,
+          'effect',
+          isA<SessionTriggerHaptic>(),
+        ),
+        isA<SessionBlocState>().having((s) => s.effect, 'effect', isNull),
       ],
     );
 
@@ -135,6 +153,12 @@ void main() {
           'isSelectingRank',
           true,
         ),
+        isA<SessionBlocState>().having(
+          (s) => s.effect,
+          'effect',
+          isA<SessionTriggerHaptic>(),
+        ),
+        isA<SessionBlocState>().having((s) => s.effect, 'effect', isNull),
       ],
     );
 

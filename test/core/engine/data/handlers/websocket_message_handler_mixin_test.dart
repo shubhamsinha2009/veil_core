@@ -18,14 +18,26 @@ class MockUser extends Mock implements User {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late MockAuthRepository mockAuthRepository;
-  late MockAudioService mockAudioService;
-  late MockUser mockUser;
+  late final MockAuthRepository mockAuthRepository;
+  late final MockAudioService mockAudioService;
+  late final MockUser mockUser;
 
-  setUp(() {
+  setUpAll(() {
+    registerFallbackValue(HapticType.light);
     mockAuthRepository = MockAuthRepository();
     mockAudioService = MockAudioService();
     mockUser = MockUser();
+
+    try {
+      sl.authRepository = mockAuthRepository;
+      sl.audioService = mockAudioService;
+    } catch (_) {}
+  });
+
+  setUp(() {
+    reset(mockAuthRepository);
+    reset(mockAudioService);
+    reset(mockUser);
 
     when(() => mockUser.uid).thenReturn('test-user-id');
     when(() => mockUser.displayName).thenReturn('Test User');
@@ -34,11 +46,7 @@ void main() {
     when(() => mockAudioService.stopBgm()).thenAnswer((_) async {});
     when(() => mockAudioService.playSfx(any())).thenAnswer((_) async {});
     when(() => mockAudioService.triggerHaptic(any())).thenAnswer((_) async {});
-
-    try {
-      sl.authRepository = mockAuthRepository;
-      sl.audioService = mockAudioService;
-    } catch (_) {}
+    when(() => mockAudioService.playEmojiSound(any())).thenAnswer((_) async {});
   });
 
   group('Message Handling Tests', () {
@@ -379,7 +387,9 @@ void main() {
         "type": "ROOM_CREATED",
         "data": {
           "roomCode": "ABC123",
-          "roomName": "Test Room"
+          "roomId": "room-123",
+          "roomName": "Test Room",
+          "hostId": "test-user-id"
         }
       }
       ''');
