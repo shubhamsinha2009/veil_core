@@ -1,8 +1,4 @@
-use std::{
-    net::SocketAddr,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use tracing::info;
 use veil_server::{
@@ -14,7 +10,7 @@ use veil_server::{
 };
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -23,9 +19,7 @@ async fn main() {
         .init();
 
     let config = Arc::new(ServerConfig::from_env());
-    let db = Database::connect(&config.db_path)
-        .await
-        .expect("failed to initialize SQLite database");
+    let db = Database::connect(&config.db_path).await?;
 
     let auth = AuthService::new(
         config.firebase_project_id.clone(),
@@ -34,24 +28,22 @@ async fn main() {
     );
 
     let manager = Manager::new(config.clone(), db, auth);
-    let state = AppState {
-        config: config.clone(),
-        manager: manager.clone(),
-        started_at: Instant::now(),
-    };
+    let state = AppState::new(config.clone(), manager.clone());
 
     let app = build_router(state);
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
     info!("Veil Rust Server v{} listening on {}", config.version, addr);
 
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .expect("failed to bind TCP listener");
+    let listener = tokio::net::TcpListener::bind(addr).await?;
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal(manager))
-        .await
-        .expect("server error");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal(manager))
+    .await?;
+
+    Ok(())
 }
 
 async fn shutdown_signal(manager: Manager) {

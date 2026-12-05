@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::Path, str::FromStr, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::Path, str::FromStr, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -10,7 +10,6 @@ use sqlx::{
     },
 };
 use thiserror::Error;
-use tokio::sync::Mutex;
 
 use crate::{game::calculate_rank, protocol::UserStatsDto};
 
@@ -22,6 +21,8 @@ pub enum DbError {
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error("user is banned")]
     UserBanned,
+    #[error("user not found")]
+    UserNotFound,
     #[error("insufficient funds")]
     InsufficientFunds,
     #[error("refill denied")]
@@ -32,6 +33,8 @@ pub enum DbError {
     ChallengeNotCompleted,
     #[error("reward already claimed")]
     RewardAlreadyClaimed,
+    #[error("{0}")]
+    InvalidOperation(String),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -70,6 +73,7 @@ pub struct FriendRecord {
     pub user_id: String,
     pub friend_id: String,
     pub status: String,
+    pub direction: String,
     pub name: String,
     pub rank: String,
     pub avatar_url: String,
@@ -117,42 +121,75 @@ pub struct MatchResultInput {
 
 #[derive(Clone)]
 pub struct Database {
-    pool: SqlitePool,
-    coin_buffer: Arc<Mutex<HashMap<String, i64>>>,
+    read_pool: SqlitePool,
+    write_pool: SqlitePool,
 }
 
 impl Database {
     pub async fn connect(db_path: &str) -> Result<Self, DbError> {
-        let url = if db_path == ":memory:" {
-            "sqlite::memory:".to_string()
+        let is_memory = db_path == ":memory:"
+            || db_path == "sqlite::memory:"
+            || (db_path.contains(":memory:") && !db_path.contains("cache=shared"))
+            || (db_path.contains("mode=memory") && !db_path.contains("cache=shared"));
+
+        let (read_pool, write_pool) = if is_memory {
+            let url = if db_path == ":memory:" {
+                "sqlite::memory:".to_string()
+            } else {
+                db_path.to_string()
+            };
+            let opts = SqliteConnectOptions::from_str(&url)?
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Normal)
+                .busy_timeout(Duration::from_secs(5));
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(opts)
+                .await?;
+            sqlx::migrate!("./migrations").run(&pool).await?;
+            (pool.clone(), pool)
         } else {
-            if let Some(parent) = Path::new(db_path).parent()
+            if !db_path.starts_with("sqlite:")
+                && let Some(parent) = Path::new(db_path).parent()
                 && !parent.as_os_str().is_empty()
             {
                 let _ = std::fs::create_dir_all(parent);
             }
-            format!("sqlite://{db_path}")
+            let url = if db_path.starts_with("sqlite:") {
+                db_path.to_string()
+            } else {
+                format!("sqlite://{db_path}")
+            };
+
+            let write_opts = SqliteConnectOptions::from_str(&url)?
+                .create_if_missing(true)
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Full)
+                .busy_timeout(Duration::from_secs(5));
+            let write_pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(write_opts)
+                .await?;
+            sqlx::migrate!("./migrations").run(&write_pool).await?;
+
+            let read_opts = SqliteConnectOptions::from_str(&url)?
+                .read_only(true)
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Normal)
+                .busy_timeout(Duration::from_secs(5));
+            let read_pool = SqlitePoolOptions::new()
+                .max_connections(4)
+                .connect_with(read_opts)
+                .await?;
+            (read_pool, write_pool)
         };
-
-        let opts = SqliteConnectOptions::from_str(&url)?
-            .create_if_missing(true)
-            .journal_mode(SqliteJournalMode::Wal)
-            .synchronous(SqliteSynchronous::Normal)
-            .busy_timeout(Duration::from_secs(5));
-
-        // Serialize SQLite writes via max_connections(1) (#39 fix for SQLITE_BUSY).
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(opts)
-            .await?;
-
-        sqlx::migrate!("./migrations").run(&pool).await?;
 
         let db = Self {
-            pool,
-            coin_buffer: Arc::new(Mutex::new(HashMap::new())),
+            read_pool,
+            write_pool,
         };
         db.seed_challenges().await?;
+        db.ensure_daily_reset().await?;
         Ok(db)
     }
 
@@ -196,7 +233,7 @@ impl Database {
             .bind(goal)
             .bind(reward)
             .bind(ctype)
-            .execute(&self.pool)
+            .execute(&self.write_pool)
             .await?;
         }
         Ok(())
@@ -209,7 +246,7 @@ impl Database {
              FROM users WHERE user_id = ?",
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.write_pool)
         .await?;
 
         match row {
@@ -237,7 +274,7 @@ impl Database {
                 let _ = sqlx::query("UPDATE users SET last_seen = ? WHERE user_id = ?")
                     .bind(now)
                     .bind(id)
-                    .execute(&self.pool)
+                    .execute(&self.write_pool)
                     .await;
 
                 Ok(UserRecord {
@@ -266,7 +303,7 @@ impl Database {
                 .bind(initial_name)
                 .bind(initial_name)
                 .bind(now)
-                .execute(&self.pool)
+                .execute(&self.write_pool)
                 .await?;
 
                 Ok(UserRecord {
@@ -291,7 +328,7 @@ impl Database {
              FROM users WHERE user_id = ?",
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.read_pool)
         .await?;
 
         Ok(row.map(|r| {
@@ -327,14 +364,14 @@ impl Database {
             sqlx::query("UPDATE users SET nickname = ? WHERE user_id = ?")
                 .bind(n.trim())
                 .bind(id)
-                .execute(&self.pool)
+                .execute(&self.write_pool)
                 .await?;
         }
         if let Some(a) = avatar.filter(|s| !s.trim().is_empty()) {
             sqlx::query("UPDATE users SET avatar = ? WHERE user_id = ?")
                 .bind(a.trim())
                 .bind(id)
-                .execute(&self.pool)
+                .execute(&self.write_pool)
                 .await?;
         }
         Ok(())
@@ -353,88 +390,110 @@ impl Database {
     }
 
     pub async fn update_coins_directly(&self, id: &str, amount: i64) -> Result<(), DbError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.write_pool.begin().await?;
         if amount < 0 {
-            let current: i64 = sqlx::query_scalar("SELECT coins FROM users WHERE user_id = ?")
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await?;
-            if current + amount < 0 {
-                return Err(DbError::InsufficientFunds);
-            }
-        }
-        sqlx::query("UPDATE users SET coins = coins + ? WHERE user_id = ?")
+            let res = sqlx::query(
+                "UPDATE users SET coins = coins + ? WHERE user_id = ? AND coins + ? >= 0",
+            )
             .bind(amount)
             .bind(id)
+            .bind(amount)
             .execute(&mut *tx)
             .await?;
+            if res.rows_affected() == 0 {
+                let exists: Option<i64> =
+                    sqlx::query_scalar("SELECT coins FROM users WHERE user_id = ?")
+                        .bind(id)
+                        .fetch_optional(&mut *tx)
+                        .await?;
+                return match exists {
+                    Some(_) => Err(DbError::InsufficientFunds),
+                    None => Err(DbError::UserNotFound),
+                };
+            }
+        } else if amount > 0 {
+            sqlx::query("UPDATE users SET coins = coins + ? WHERE user_id = ?")
+                .bind(amount)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(())
     }
 
-    pub async fn buffer_coin_update(&self, user_id: &str, amount: i64) {
-        if amount == 0 {
-            return;
+    /// Atomically charge `boot` coins from every human player in `user_ids`.
+    /// Returns an empty `Vec` on success, or the list of user IDs lacking sufficient funds
+    /// (with zero deductions applied).
+    pub async fn charge_match_boots(
+        &self,
+        user_ids: &[String],
+        boot: i64,
+    ) -> Result<Vec<String>, DbError> {
+        if boot <= 0 || user_ids.is_empty() {
+            return Ok(Vec::new());
         }
-        let mut guard = self.coin_buffer.lock().await;
-        *guard.entry(user_id.to_string()).or_insert(0) += amount;
+        let mut tx = self.write_pool.begin().await?;
+        let mut broke = Vec::new();
+        for uid in user_ids {
+            let coins: Option<i64> =
+                sqlx::query_scalar("SELECT coins FROM users WHERE user_id = ?")
+                    .bind(uid)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            if coins.unwrap_or(0) < boot {
+                broke.push(uid.clone());
+            }
+        }
+        if !broke.is_empty() {
+            tx.rollback().await?;
+            return Ok(broke);
+        }
+        for uid in user_ids {
+            let res =
+                sqlx::query("UPDATE users SET coins = coins - ? WHERE user_id = ? AND coins >= ?")
+                    .bind(boot)
+                    .bind(uid)
+                    .bind(boot)
+                    .execute(&mut *tx)
+                    .await?;
+            if res.rows_affected() == 0 {
+                tx.rollback().await?;
+                return Err(DbError::InsufficientFunds);
+            }
+        }
+        tx.commit().await?;
+        Ok(Vec::new())
     }
 
-    pub async fn flush_coins(&self) -> Result<(), DbError> {
-        let updates = {
-            let mut guard = self.coin_buffer.lock().await;
-            if guard.is_empty() {
-                return Ok(());
-            }
-            std::mem::take(&mut *guard)
-        };
-
-        let mut tx = match self.pool.begin().await {
-            Ok(tx) => tx,
-            Err(e) => {
-                self.restore_coin_buffer(updates).await;
-                return Err(e.into());
-            }
-        };
-
-        for (uid, amount) in &updates {
-            if *amount == 0 {
-                continue;
-            }
-            if let Err(e) = sqlx::query("UPDATE users SET coins = coins + ? WHERE user_id = ?")
-                .bind(*amount)
-                .bind(uid)
-                .execute(&mut *tx)
-                .await
-            {
-                let _ = tx.rollback().await;
-                self.restore_coin_buffer(updates).await;
-                return Err(e.into());
+    pub async fn refund_match_boots(
+        &self,
+        paid_boots: &HashMap<String, i64>,
+    ) -> Result<(), DbError> {
+        if paid_boots.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.write_pool.begin().await?;
+        for (uid, boot) in paid_boots {
+            if *boot > 0 {
+                sqlx::query("UPDATE users SET coins = coins + ? WHERE user_id = ?")
+                    .bind(*boot)
+                    .bind(uid)
+                    .execute(&mut *tx)
+                    .await?;
             }
         }
-
-        if let Err(e) = tx.commit().await {
-            self.restore_coin_buffer(updates).await;
-            return Err(e.into());
-        }
-
+        tx.commit().await?;
         Ok(())
-    }
-
-    async fn restore_coin_buffer(&self, updates: HashMap<String, i64>) {
-        let mut guard = self.coin_buffer.lock().await;
-        for (uid, amount) in updates {
-            *guard.entry(uid).or_insert(0) += amount;
-        }
     }
 
     pub async fn get_leaderboard(&self, limit: i64) -> Result<Vec<UserStatsDto>, DbError> {
         let rows = sqlx::query(
             "SELECT user_id, name, nickname, avatar, games_played, wins, losses, coins
-             FROM users WHERE is_banned = 0 ORDER BY wins DESC LIMIT ?",
+             FROM users WHERE is_banned = 0 ORDER BY wins DESC, user_id ASC LIMIT ?",
         )
         .bind(limit.clamp(1, 100))
-        .fetch_all(&self.pool)
+        .fetch_all(&self.read_pool)
         .await?;
 
         Ok(rows
@@ -467,13 +526,162 @@ impl Database {
     pub async fn ban_user(&self, id: &str) -> Result<(), DbError> {
         sqlx::query("UPDATE users SET is_banned = 1 WHERE user_id = ?")
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.write_pool)
             .await?;
         Ok(())
     }
 
+    pub async fn update_fcm_token(&self, id: &str, token: &str) -> Result<(), DbError> {
+        sqlx::query("UPDATE users SET fcm_token = ? WHERE user_id = ?")
+            .bind(token)
+            .bind(id)
+            .execute(&self.write_pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn get_fcm_token(&self, id: &str) -> Result<Option<String>, DbError> {
+        let token: Option<String> =
+            sqlx::query_scalar("SELECT fcm_token FROM users WHERE user_id = ?")
+                .bind(id)
+                .fetch_optional(&self.read_pool)
+                .await?;
+        Ok(token)
+    }
+
+    pub async fn search_users(
+        &self,
+        query: &str,
+        exclude_uid: &str,
+        limit: i64,
+    ) -> Result<Vec<UserStatsDto>, DbError> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(Vec::new());
+        }
+        let escaped = q
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        let rows = sqlx::query(
+            "SELECT user_id, name, nickname, avatar, games_played, wins, losses, coins
+             FROM users
+             WHERE is_banned = 0 AND user_id != ?
+               AND (name LIKE ? ESCAPE '\\' OR nickname LIKE ? ESCAPE '\\' OR user_id = ?)
+             ORDER BY wins DESC, user_id ASC
+             LIMIT ?",
+        )
+        .bind(exclude_uid)
+        .bind(&pattern)
+        .bind(&pattern)
+        .bind(q)
+        .bind(limit.clamp(1, 50))
+        .fetch_all(&self.read_pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let db_name: Option<String> = r.try_get("name").ok();
+                let db_nick: Option<String> = r.try_get("nickname").ok();
+                let wins: i64 = r.try_get("wins").unwrap_or(0);
+                UserStatsDto {
+                    user_id: r.try_get("user_id").unwrap_or_default(),
+                    name: db_nick
+                        .filter(|s| !s.is_empty())
+                        .or(db_name)
+                        .unwrap_or_else(|| "Player".to_string()),
+                    avatar_url: r
+                        .try_get::<Option<String>, _>("avatar")
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default(),
+                    rank: calculate_rank(wins).to_string(),
+                    coins: r.try_get("coins").unwrap_or(1000),
+                    games_played: r.try_get("games_played").unwrap_or(0),
+                    wins,
+                    losses: r.try_get("losses").unwrap_or(0),
+                }
+            })
+            .collect())
+    }
+
+    pub async fn get_user_rank(&self, user_id: &str) -> Result<Option<i64>, DbError> {
+        let row = sqlx::query("SELECT wins, is_banned FROM users WHERE user_id = ?")
+            .bind(user_id)
+            .fetch_optional(&self.read_pool)
+            .await?;
+        let Some(r) = row else {
+            return Ok(None);
+        };
+        let is_banned: bool = r.try_get("is_banned").unwrap_or(false);
+        if is_banned {
+            return Ok(None);
+        }
+        let wins: i64 = r.try_get("wins").unwrap_or(0);
+        let ahead: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM users
+             WHERE is_banned = 0 AND (wins > ? OR (wins = ? AND user_id < ?))",
+        )
+        .bind(wins)
+        .bind(wins)
+        .bind(user_id)
+        .fetch_one(&self.read_pool)
+        .await?;
+        Ok(Some(ahead + 1))
+    }
+
+    pub async fn report_user(
+        &self,
+        reporter_id: &str,
+        target_id: &str,
+        reason: &str,
+        room_id: &str,
+    ) -> Result<(), DbError> {
+        if reporter_id == target_id || target_id.trim().is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO user_reports (reporter_id, target_id, reason, room_id, created_at)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(reporter_id)
+        .bind(target_id.trim())
+        .bind(reason.trim().chars().take(200).collect::<String>())
+        .bind(room_id.trim())
+        .bind(Utc::now())
+        .execute(&self.write_pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn block_user(&self, blocker_id: &str, blocked_id: &str) -> Result<(), DbError> {
+        if blocker_id == blocked_id || blocked_id.trim().is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
+             VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+        )
+        .bind(blocker_id)
+        .bind(blocked_id.trim())
+        .bind(Utc::now())
+        .execute(&self.write_pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn get_blocked_users(&self, blocker_id: &str) -> Result<Vec<String>, DbError> {
+        let rows = sqlx::query_scalar("SELECT blocked_id FROM user_blocks WHERE blocker_id = ?")
+            .bind(blocker_id)
+            .fetch_all(&self.read_pool)
+            .await?;
+        Ok(rows)
+    }
+
     pub async fn delete_user(&self, id: &str) -> Result<(), DbError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.write_pool.begin().await?;
         sqlx::query("DELETE FROM users WHERE user_id = ?")
             .bind(id)
             .execute(&mut *tx)
@@ -484,6 +692,15 @@ impl Database {
             .execute(&mut *tx)
             .await?;
         sqlx::query("DELETE FROM user_challenges WHERE user_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?")
+            .bind(id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM match_players WHERE user_id = ?")
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -502,7 +719,7 @@ impl Database {
         let started_at = input.ended_at - chrono::Duration::seconds(input.duration_sec.max(0));
         let now = Utc::now();
 
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.write_pool.begin().await?;
         sqlx::query(
             "INSERT INTO matches (match_id, created_at, ended_at, players_json, winner_id, metadata)
              VALUES (?, ?, ?, ?, ?, ?)",
@@ -517,38 +734,56 @@ impl Database {
         .await?;
 
         for pid in &input.player_ids {
-            let is_winner = pid == &input.winner_id;
-            let win_inc = i64::from(is_winner);
-            let loss_inc = i64::from(!is_winner);
             sqlx::query(
-                "INSERT INTO users (user_id, name, games_played, wins, losses, last_seen)
-                 VALUES (?, ?, 1, ?, ?, ?)
-                 ON CONFLICT(user_id) DO UPDATE SET
-                    games_played = games_played + 1,
-                    wins = wins + excluded.wins,
-                    losses = losses + excluded.losses,
-                    last_seen = excluded.last_seen",
+                "INSERT INTO match_players (match_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
             )
+            .bind(&input.match_id)
             .bind(pid)
-            .bind("Unknown")
-            .bind(win_inc)
-            .bind(loss_inc)
-            .bind(now)
             .execute(&mut *tx)
             .await?;
         }
+
+        // #77 fix: Only count wins/losses/games_played/coins when pot_amount > 0 (prevents 0-boot farming).
+        if input.pot_amount > 0 {
+            for pid in &input.player_ids {
+                let is_winner = pid == &input.winner_id;
+                let win_inc = i64::from(is_winner);
+                let loss_inc = i64::from(!is_winner);
+                sqlx::query(
+                    "INSERT INTO users (user_id, name, games_played, wins, losses, last_seen)
+                     VALUES (?, ?, 1, ?, ?, ?)
+                     ON CONFLICT(user_id) DO UPDATE SET
+                        games_played = games_played + 1,
+                        wins = wins + excluded.wins,
+                        losses = losses + excluded.losses,
+                        last_seen = excluded.last_seen",
+                )
+                .bind(pid)
+                .bind("Unknown")
+                .bind(win_inc)
+                .bind(loss_inc)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+            }
+
+            if input.player_ids.iter().any(|pid| pid == &input.winner_id) {
+                sqlx::query("UPDATE users SET coins = coins + ? WHERE user_id = ?")
+                    .bind(input.pot_amount)
+                    .bind(&input.winner_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
         tx.commit().await?;
 
-        // Post-match rewards & challenge progress
-        for pid in &input.player_ids {
-            let is_winner = pid == &input.winner_id;
-            if is_winner && input.pot_amount > 0 {
-                self.buffer_coin_update(pid, input.pot_amount).await;
-            }
-            let _ = self.update_challenge_progress(pid, "games_played", 1).await;
-            if is_winner {
-                let _ = self.update_challenge_progress(pid, "wins", 1).await;
-                if input.pot_amount > 0 {
+        // Post-match challenge progress (only for paid matches)
+        if input.pot_amount > 0 {
+            for pid in &input.player_ids {
+                let is_winner = pid == &input.winner_id;
+                let _ = self.update_challenge_progress(pid, "games_played", 1).await;
+                if is_winner {
+                    let _ = self.update_challenge_progress(pid, "wins", 1).await;
                     let _ = self
                         .update_challenge_progress(pid, "coins_won", input.pot_amount)
                         .await;
@@ -563,14 +798,17 @@ impl Database {
         user_id: &str,
         limit: i64,
     ) -> Result<Vec<MatchHistoryRecord>, DbError> {
-        let pattern = format!("%\"{user_id}\"%");
         let rows = sqlx::query(
-            "SELECT match_id, created_at, ended_at, players_json, winner_id, metadata
-             FROM matches WHERE players_json LIKE ? ORDER BY ended_at DESC LIMIT ?",
+            "SELECT m.match_id, m.created_at, m.ended_at, m.players_json, m.winner_id, m.metadata
+             FROM matches m
+             INNER JOIN match_players mp ON m.match_id = mp.match_id
+             WHERE mp.user_id = ?
+             ORDER BY m.ended_at DESC
+             LIMIT ?",
         )
-        .bind(pattern)
+        .bind(user_id)
         .bind(limit.clamp(1, 50))
-        .fetch_all(&self.pool)
+        .fetch_all(&self.read_pool)
         .await?;
 
         Ok(rows
@@ -601,17 +839,32 @@ impl Database {
     }
 
     pub async fn add_friend_request(&self, user_id: &str, friend_id: &str) -> Result<(), DbError> {
-        if user_id == friend_id || friend_id.trim().is_empty() {
-            return Ok(());
+        let target = friend_id.trim();
+        if user_id == target || target.is_empty() {
+            return Err(DbError::InvalidOperation(
+                "Invalid friend target".to_string(),
+            ));
         }
+
+        let exists: Option<bool> =
+            sqlx::query_scalar("SELECT is_banned FROM users WHERE user_id = ?")
+                .bind(target)
+                .fetch_optional(&self.read_pool)
+                .await?;
+        match exists {
+            None => return Err(DbError::UserNotFound),
+            Some(true) => return Err(DbError::UserBanned),
+            Some(false) => {}
+        }
+
         sqlx::query(
             "INSERT INTO friends (user_id, friend_id, status, created_at)
              VALUES (?, ?, 'pending', ?) ON CONFLICT DO NOTHING",
         )
         .bind(user_id)
-        .bind(friend_id)
+        .bind(target)
         .bind(Utc::now())
-        .execute(&self.pool)
+        .execute(&self.write_pool)
         .await?;
         Ok(())
     }
@@ -621,24 +874,57 @@ impl Database {
         user_id: &str,
         friend_id: &str,
     ) -> Result<(), DbError> {
+        let requester = friend_id.trim();
+        if user_id == requester || requester.is_empty() {
+            return Err(DbError::InvalidOperation(
+                "Cannot accept self or empty friend request".to_string(),
+            ));
+        }
         let now = Utc::now();
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("UPDATE friends SET status = 'accepted' WHERE user_id = ? AND friend_id = ?")
-            .bind(friend_id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        let mut tx = self.write_pool.begin().await?;
+        let res = sqlx::query(
+            "UPDATE friends SET status = 'accepted'
+             WHERE user_id = ? AND friend_id = ? AND status = 'pending'",
+        )
+        .bind(requester)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        if res.rows_affected() == 0 {
+            return Err(DbError::InvalidOperation(
+                "No pending friend request found".to_string(),
+            ));
+        }
         sqlx::query(
             "INSERT INTO friends (user_id, friend_id, status, created_at)
              VALUES (?, ?, 'accepted', ?)
              ON CONFLICT(user_id, friend_id) DO UPDATE SET status = 'accepted'",
         )
         .bind(user_id)
-        .bind(friend_id)
+        .bind(requester)
         .bind(now)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn decline_friend_request(
+        &self,
+        user_id: &str,
+        friend_id: &str,
+    ) -> Result<(), DbError> {
+        let requester = friend_id.trim();
+        if requester.is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "DELETE FROM friends WHERE user_id = ? AND friend_id = ? AND status = 'pending'",
+        )
+        .bind(requester)
+        .bind(user_id)
+        .execute(&self.write_pool)
+        .await?;
         Ok(())
     }
 
@@ -650,20 +936,30 @@ impl Database {
         .bind(friend_id)
         .bind(friend_id)
         .bind(user_id)
-        .execute(&self.pool)
+        .execute(&self.write_pool)
         .await?;
         Ok(())
     }
 
     pub async fn get_friends(&self, user_id: &str) -> Result<Vec<FriendRecord>, DbError> {
         let rows = sqlx::query(
-            "SELECT f.friend_id, f.status, f.created_at, u.name, u.nickname, u.avatar, u.wins, u.last_seen
+            "SELECT f.friend_id AS other_id, f.status,
+                    CASE WHEN f.status = 'accepted' THEN 'accepted' ELSE 'outgoing' END AS direction,
+                    f.created_at, u.name, u.nickname, u.avatar, u.wins, u.last_seen
              FROM friends f
              JOIN users u ON f.friend_id = u.user_id
-             WHERE f.user_id = ?",
+             WHERE f.user_id = ? AND u.is_banned = 0
+             UNION ALL
+             SELECT f.user_id AS other_id, f.status, 'incoming' AS direction,
+                    f.created_at, u.name, u.nickname, u.avatar, u.wins, u.last_seen
+             FROM friends f
+             JOIN users u ON f.user_id = u.user_id
+             WHERE f.friend_id = ? AND f.status = 'pending' AND u.is_banned = 0
+             ORDER BY created_at DESC",
         )
         .bind(user_id)
-        .fetch_all(&self.pool)
+        .bind(user_id)
+        .fetch_all(&self.read_pool)
         .await?;
 
         let now = Utc::now();
@@ -679,10 +975,13 @@ impl Database {
 
                 FriendRecord {
                     user_id: user_id.to_string(),
-                    friend_id: r.try_get("friend_id").unwrap_or_default(),
+                    friend_id: r.try_get("other_id").unwrap_or_default(),
                     status: r
                         .try_get("status")
                         .unwrap_or_else(|_| "pending".to_string()),
+                    direction: r
+                        .try_get("direction")
+                        .unwrap_or_else(|_| "outgoing".to_string()),
                     name: db_nick
                         .filter(|s| !s.is_empty())
                         .or(db_name)
@@ -697,10 +996,42 @@ impl Database {
             .collect())
     }
 
+    pub async fn ensure_daily_reset(&self) -> Result<(), DbError> {
+        let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
+        let last_reset: Option<String> =
+            sqlx::query_scalar("SELECT value FROM server_state WHERE key = 'last_daily_reset_utc'")
+                .fetch_optional(&self.read_pool)
+                .await?;
+        if last_reset.as_deref() == Some(today.as_str()) {
+            return Ok(());
+        }
+
+        let mut tx = self.write_pool.begin().await?;
+        let current: Option<String> =
+            sqlx::query_scalar("SELECT value FROM server_state WHERE key = 'last_daily_reset_utc'")
+                .fetch_optional(&mut *tx)
+                .await?;
+        if current.as_deref() != Some(today.as_str()) {
+            sqlx::query("DELETE FROM user_challenges")
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO server_state (key, value) VALUES ('last_daily_reset_utc', ?)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            )
+            .bind(&today)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn get_daily_challenges(
         &self,
         user_id: &str,
     ) -> Result<Vec<DailyChallengeRecord>, DbError> {
+        self.ensure_daily_reset().await?;
         let rows = sqlx::query(
             "SELECT c.id, c.title, c.description, c.goal, c.reward, c.type,
                     COALESCE(uc.current, 0) AS current,
@@ -709,7 +1040,7 @@ impl Database {
              LEFT JOIN user_challenges uc ON c.id = uc.challenge_id AND uc.user_id = ?",
         )
         .bind(user_id)
-        .fetch_all(&self.pool)
+        .fetch_all(&self.read_pool)
         .await?;
 
         Ok(rows
@@ -739,9 +1070,10 @@ impl Database {
         challenge_type: &str,
         delta: i64,
     ) -> Result<(), DbError> {
+        self.ensure_daily_reset().await?;
         let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM challenges WHERE type = ?")
             .bind(challenge_type)
-            .fetch_all(&self.pool)
+            .fetch_all(&self.read_pool)
             .await?;
 
         let now = Utc::now();
@@ -757,7 +1089,7 @@ impl Database {
             .bind(&cid)
             .bind(delta)
             .bind(now)
-            .execute(&self.pool)
+            .execute(&self.write_pool)
             .await?;
         }
         Ok(())
@@ -768,7 +1100,8 @@ impl Database {
         user_id: &str,
         challenge_id: &str,
     ) -> Result<i64, DbError> {
-        let mut tx = self.pool.begin().await?;
+        self.ensure_daily_reset().await?;
+        let mut tx = self.write_pool.begin().await?;
         let row = sqlx::query(
             "SELECT c.reward, c.goal, COALESCE(uc.current, 0) AS current, COALESCE(uc.is_claimed, 0) AS is_claimed
              FROM challenges c
@@ -816,9 +1149,31 @@ impl Database {
     }
 
     pub async fn reset_daily_progress(&self) -> Result<(), DbError> {
+        let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
+        let mut tx = self.write_pool.begin().await?;
         sqlx::query("DELETE FROM user_challenges")
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        sqlx::query(
+            "INSERT INTO server_state (key, value) VALUES ('last_daily_reset_utc', ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(today)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub async fn set_last_daily_reset_for_test(&self, date_str: &str) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO server_state (key, value) VALUES ('last_daily_reset_utc', ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(date_str)
+        .execute(&self.write_pool)
+        .await?;
         Ok(())
     }
 }
@@ -863,5 +1218,108 @@ mod tests {
 
         let err = db.claim_challenge_reward("u1", "win_3").await.unwrap_err();
         assert!(matches!(err, DbError::RewardAlreadyClaimed));
+    }
+
+    #[tokio::test]
+    async fn friends_bidirectional_and_self_accept_rejected() {
+        let db = Database::connect(":memory:").await.unwrap();
+        db.get_or_create_user("alice", "Alice").await.unwrap();
+        db.get_or_create_user("bob", "Bob").await.unwrap();
+
+        // Missing target rejected
+        let missing = db.add_friend_request("alice", "ghost").await;
+        assert!(matches!(missing, Err(DbError::UserNotFound)));
+
+        db.add_friend_request("alice", "bob").await.unwrap();
+
+        // Alice sees outgoing, Bob sees incoming
+        let alice_friends = db.get_friends("alice").await.unwrap();
+        assert_eq!(alice_friends.len(), 1);
+        assert_eq!(alice_friends[0].friend_id, "bob");
+        assert_eq!(alice_friends[0].direction, "outgoing");
+
+        let bob_friends = db.get_friends("bob").await.unwrap();
+        assert_eq!(bob_friends.len(), 1);
+        assert_eq!(bob_friends[0].friend_id, "alice");
+        assert_eq!(bob_friends[0].direction, "incoming");
+
+        // Alice cannot self-accept her own outgoing request
+        let self_acc = db.accept_friend_request("alice", "bob").await;
+        assert!(self_acc.is_err());
+
+        // Bob accepts Alice's request
+        db.accept_friend_request("bob", "alice").await.unwrap();
+        let alice_after = db.get_friends("alice").await.unwrap();
+        assert_eq!(alice_after[0].status, "accepted");
+        assert_eq!(alice_after[0].direction, "accepted");
+        let bob_after = db.get_friends("bob").await.unwrap();
+        assert_eq!(bob_after[0].status, "accepted");
+        assert_eq!(bob_after[0].direction, "accepted");
+    }
+
+    #[tokio::test]
+    async fn daily_challenges_reset_when_utc_date_changes() {
+        let db = Database::connect(":memory:").await.unwrap();
+        db.get_or_create_user("u1", "Player1").await.unwrap();
+        db.update_challenge_progress("u1", "wins", 2).await.unwrap();
+
+        let before = db.get_daily_challenges("u1").await.unwrap();
+        assert_eq!(before.iter().find(|c| c.id == "win_3").unwrap().current, 2);
+
+        // Simulate stale reset date from yesterday
+        db.set_last_daily_reset_for_test("1999-01-01")
+            .await
+            .unwrap();
+        let after = db.get_daily_challenges("u1").await.unwrap();
+        assert_eq!(after.iter().find(|c| c.id == "win_3").unwrap().current, 0);
+    }
+
+    #[tokio::test]
+    async fn zero_boot_match_does_not_farm_wins_or_challenges() {
+        let db = Database::connect(":memory:").await.unwrap();
+        db.get_or_create_user("u1", "U1").await.unwrap();
+        db.get_or_create_user("u2", "U2").await.unwrap();
+
+        db.save_match_result(MatchResultInput {
+            match_id: "m_free".to_string(),
+            player_ids: vec!["u1".to_string(), "u2".to_string()],
+            winner_id: "u1".to_string(),
+            duration_sec: 15,
+            pot_amount: 0,
+            ended_at: Utc::now(),
+            metadata: Value::Object(Default::default()),
+        })
+        .await
+        .unwrap();
+
+        let u1 = db.get_user_by_id("u1").await.unwrap().unwrap();
+        assert_eq!(u1.wins, 0);
+        assert_eq!(u1.games_played, 0);
+        let hist = db.get_match_history("u1", 10).await.unwrap();
+        assert_eq!(hist.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn atomic_boot_charge_prevents_negative_balance() {
+        let db = Database::connect(":memory:").await.unwrap();
+        db.get_or_create_user("rich", "Rich").await.unwrap();
+        db.get_or_create_user("poor", "Poor").await.unwrap();
+        db.update_coins_directly("poor", -950).await.unwrap(); // 50 left
+
+        let broke = db
+            .charge_match_boots(&["rich".to_string(), "poor".to_string()], 100)
+            .await
+            .unwrap();
+        assert_eq!(broke, vec!["poor".to_string()]);
+        // Rich must NOT have been charged when transaction aborted
+        assert_eq!(
+            db.get_user_by_id("rich").await.unwrap().unwrap().coins,
+            1000
+        );
+        assert_eq!(db.get_user_by_id("poor").await.unwrap().unwrap().coins, 50);
+
+        // Cannot go negative directly
+        let err = db.update_coins_directly("poor", -100).await.unwrap_err();
+        assert!(matches!(err, DbError::InsufficientFunds));
     }
 }

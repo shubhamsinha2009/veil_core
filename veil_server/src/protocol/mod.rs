@@ -39,10 +39,12 @@ pub mod msg_type {
     // Leaderboard
     pub const LEADERBOARD_GET: &str = "LEADERBOARD_GET";
     pub const LEADERBOARD_DATA: &str = "LEADERBOARD_DATA";
+    pub const LEADERBOARD_MY_RANK: &str = "LEADERBOARD_MY_RANK";
 
     // Social / Friends
     pub const FRIEND_REQUEST: &str = "FRIEND_REQUEST";
     pub const FRIEND_ACCEPT: &str = "FRIEND_ACCEPT";
+    pub const FRIEND_DECLINE: &str = "FRIEND_DECLINE";
     pub const FRIEND_REMOVE: &str = "FRIEND_REMOVE";
     pub const FRIEND_LIST: &str = "FRIEND_LIST";
 
@@ -62,6 +64,8 @@ pub mod msg_type {
     pub const CHAT: &str = "CHAT";
     pub const EMOJI: &str = "EMOJI";
     pub const TYPING: &str = "TYPING";
+    pub const REPORT_USER: &str = "REPORT_USER";
+    pub const BLOCK_USER: &str = "BLOCK_USER";
     pub const UPDATE_FCM: &str = "UPDATE_FCM";
     pub const PING: &str = "PING";
     pub const PONG: &str = "PONG";
@@ -93,6 +97,7 @@ pub mod err_code {
     pub const LOW_BALANCE: &str = "INSUFFICIENT_FUNDS";
     pub const KICKED: &str = "KICKED";
     pub const ROOM_CLOSED: &str = "ROOM_CLOSED";
+    pub const LOBBY_TIMEOUT: &str = "LOBBY_TIMEOUT";
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -112,6 +117,8 @@ pub struct AuthMessage {
     pub name: String,
     #[serde(default)]
     pub avatar_url: String,
+    #[serde(default, alias = "fcmToken")]
+    pub fcm_token: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -146,6 +153,24 @@ pub struct EmojiMessage {
 #[serde(rename_all = "camelCase")]
 pub struct TypingMessage {
     pub is_typing: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportUserMessage {
+    #[serde(alias = "target_id")]
+    pub target_id: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default, alias = "room_id")]
+    pub room_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockUserMessage {
+    #[serde(alias = "target_id")]
+    pub target_id: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

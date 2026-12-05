@@ -11,7 +11,7 @@ use chrono::{Datelike, TimeZone, Utc};
 use rand::Rng;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, RwLock, mpsc};
+use tokio::sync::{Mutex, RwLock, mpsc, watch};
 use tracing::{error, info, warn};
 
 use crate::{
@@ -20,9 +20,9 @@ use crate::{
     db::{Database, DbError},
     game::{NoopVoiceRelay, VoiceRelay, default_player_name},
     protocol::{
-        AuthMessage, BaseMessage, CreatePrivateRoomMessage, JoinPrivateRoomMessage,
-        UpdateAvatarMessage, UpdateNameMessage, envelope, envelope_empty, err_code, error_envelope,
-        msg_type,
+        AuthMessage, BaseMessage, BlockUserMessage, CreatePrivateRoomMessage,
+        JoinPrivateRoomMessage, ReportUserMessage, UpdateAvatarMessage, UpdateNameMessage,
+        envelope, envelope_empty, err_code, error_envelope, msg_type,
     },
 };
 
@@ -33,6 +33,10 @@ use super::{
 
 const ROOM_CODE_CHARS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_ACTIONS_PER_SEC: u32 = 10;
+const MAX_PINGS_PER_SEC: u32 = 2;
+const MAX_RATE_VIOLATIONS: u32 = 5;
+const MAX_NAME_CHARS: usize = 32;
+const MAX_ROOM_NAME_CHARS: usize = 40;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,24 +71,35 @@ pub struct ClientState {
     pub user_id: Option<String>,
     pub name: String,
     pub avatar_url: String,
+    pub wins: i64,
+    pub blocked_users: Vec<String>,
     pub current_room: Option<RoomHandle>,
     pub is_spectator: bool,
     pub last_sequence: i64,
     pub window_start: Instant,
     pub action_count: u32,
+    pub ping_window_start: Instant,
+    pub ping_count: u32,
+    pub rate_violations: u32,
 }
 
 impl ClientState {
     fn new() -> Self {
+        let now = Instant::now();
         Self {
             user_id: None,
             name: String::new(),
             avatar_url: String::new(),
+            wins: 0,
+            blocked_users: Vec::new(),
             current_room: None,
             is_spectator: false,
             last_sequence: 0,
-            window_start: Instant::now(),
+            window_start: now,
             action_count: 0,
+            ping_window_start: now,
+            ping_count: 0,
+            rate_violations: 0,
         }
     }
 
@@ -95,9 +110,24 @@ impl ClientState {
             self.action_count = 0;
         }
         if self.action_count >= MAX_ACTIONS_PER_SEC {
+            self.rate_violations += 1;
             return false;
         }
         self.action_count += 1;
+        true
+    }
+
+    fn check_ping_rate_limit(&mut self) -> bool {
+        let now = Instant::now();
+        if now.duration_since(self.ping_window_start) >= Duration::from_secs(1) {
+            self.ping_window_start = now;
+            self.ping_count = 0;
+        }
+        if self.ping_count >= MAX_PINGS_PER_SEC {
+            self.rate_violations += 1;
+            return false;
+        }
+        self.ping_count += 1;
         true
     }
 }
@@ -117,12 +147,15 @@ pub struct Manager {
 
     clients: Arc<RwLock<HashMap<u64, ClientHandle>>>,
     rooms: Arc<RwLock<HashMap<String, RoomHandle>>>,
+    room_codes: Arc<RwLock<HashMap<String, String>>>,
     player_rooms: Arc<RwLock<HashMap<String, RoomHandle>>>,
     active_lobby: Arc<Mutex<Option<ActiveLobbyState>>>,
 
     room_stop_tx: mpsc::Sender<String>,
     expired_tx: mpsc::Sender<String>,
+    shutdown_tx: watch::Sender<bool>,
     next_conn_id: Arc<AtomicU64>,
+    ws_messages_total: Arc<AtomicU64>,
     last_loop_ts: Arc<AtomicI64>,
     created_at: Instant,
 }
@@ -131,6 +164,7 @@ impl Manager {
     pub fn new(config: Arc<ServerConfig>, db: Database, auth: AuthService) -> Self {
         let (room_stop_tx, room_stop_rx) = mpsc::channel(256);
         let (expired_tx, expired_rx) = mpsc::channel(1024);
+        let (shutdown_tx, _shutdown_rx) = watch::channel(false);
         let voice_relay: Arc<dyn VoiceRelay> = Arc::new(NoopVoiceRelay::new(config.turn.clone()));
 
         let mgr = Self {
@@ -140,17 +174,40 @@ impl Manager {
             voice_relay,
             clients: Arc::new(RwLock::new(HashMap::new())),
             rooms: Arc::new(RwLock::new(HashMap::new())),
+            room_codes: Arc::new(RwLock::new(HashMap::new())),
             player_rooms: Arc::new(RwLock::new(HashMap::new())),
             active_lobby: Arc::new(Mutex::new(None)),
             room_stop_tx,
             expired_tx,
+            shutdown_tx,
             next_conn_id: Arc::new(AtomicU64::new(1)),
+            ws_messages_total: Arc::new(AtomicU64::new(0)),
             last_loop_ts: Arc::new(AtomicI64::new(Utc::now().timestamp())),
             created_at: Instant::now(),
         };
 
         mgr.spawn_workers(room_stop_rx, expired_rx);
         mgr
+    }
+
+    pub fn subscribe_shutdown(&self) -> watch::Receiver<bool> {
+        self.shutdown_tx.subscribe()
+    }
+
+    pub fn ws_messages_total(&self) -> u64 {
+        self.ws_messages_total.load(Ordering::Relaxed)
+    }
+
+    pub async fn connected_client_count(&self) -> usize {
+        self.clients.read().await.len()
+    }
+
+    pub async fn active_room_count(&self) -> usize {
+        self.rooms.read().await.len()
+    }
+
+    pub async fn is_client_authenticated(&self, client: &ClientHandle) -> bool {
+        client.state.lock().await.user_id.is_some()
     }
 
     fn spawn_workers(
@@ -165,6 +222,7 @@ impl Manager {
                 tokio::select! {
                     Some(room_id) = room_stop_rx.recv() => {
                         mgr_events.rooms.write().await.remove(&room_id);
+                        mgr_events.room_codes.write().await.retain(|_, rid| rid != &room_id);
                         let mut lobby = mgr_events.active_lobby.lock().await;
                         if lobby.as_ref().is_some_and(|l| l.room.id == room_id) {
                             *lobby = None;
@@ -192,19 +250,7 @@ impl Manager {
             }
         });
 
-        // 3. 60s coin flusher
-        let db_flush = self.db.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(Duration::from_secs(60));
-            loop {
-                ticker.tick().await;
-                if let Err(e) = db_flush.flush_coins().await {
-                    error!("Coin flusher error: {}", e);
-                }
-            }
-        });
-
-        // 4. Daily UTC midnight challenge reset
+        // 3. Daily UTC midnight challenge reset
         let db_daily = self.db.clone();
         tokio::spawn(async move {
             loop {
@@ -253,6 +299,9 @@ impl Manager {
                     && l.room.id == room.id
                 {
                     l.count = l.count.saturating_sub(1);
+                    if l.count == 0 {
+                        *lobby = None;
+                    }
                 }
             }
             if let Some(uid) = user_id {
@@ -261,9 +310,22 @@ impl Manager {
         }
     }
 
-    pub async fn handle_raw_message(&self, client: &ClientHandle, raw: &str) {
+    pub async fn handle_raw_message(&self, client: &ClientHandle, raw: &str) -> bool {
+        self.ws_messages_total.fetch_add(1, Ordering::Relaxed);
+
         let Ok(base) = serde_json::from_str::<BaseMessage>(raw) else {
-            return;
+            let exceeded = {
+                let mut st = client.state.lock().await;
+                let _ = st.check_rate_limit();
+                st.rate_violations += 1;
+                st.rate_violations >= MAX_RATE_VIOLATIONS
+            };
+            self.send_error(client, err_code::INVALID_MSG, "Invalid JSON payload");
+            if exceeded {
+                self.send_error(client, err_code::RATE_LIMITED, "Too many invalid messages");
+                return false;
+            }
+            return true;
         };
 
         // Sequence & rate limit check
@@ -273,14 +335,22 @@ impl Manager {
                 && seq > 0
             {
                 if seq <= st.last_sequence {
-                    return;
+                    return true;
                 }
                 st.last_sequence = seq;
             }
-            if base.msg_type != msg_type::PING && !st.check_rate_limit() {
+            if base.msg_type == msg_type::PING {
+                if !st.check_ping_rate_limit() {
+                    let exceeded = st.rate_violations >= MAX_RATE_VIOLATIONS;
+                    drop(st);
+                    self.send_error(client, err_code::RATE_LIMITED, "Too many pings");
+                    return !exceeded;
+                }
+            } else if !st.check_rate_limit() {
+                let exceeded = st.rate_violations >= MAX_RATE_VIOLATIONS;
                 drop(st);
                 self.send_error(client, err_code::RATE_LIMITED, "Too many actions");
-                return;
+                return !exceeded;
             }
         }
 
@@ -292,7 +362,7 @@ impl Manager {
 
         if base.msg_type == msg_type::PING {
             let _ = client.tx.try_send(envelope_empty(msg_type::PONG));
-            return;
+            return true;
         }
 
         if base.msg_type == msg_type::AUTH {
@@ -300,40 +370,56 @@ impl Manager {
                 serde_json::from_value::<AuthMessage>(base.data.unwrap_or(Value::Null))
             else {
                 self.send_error(client, err_code::AUTH_FAILED, "Invalid auth payload");
-                return;
+                return true;
             };
             self.handle_auth(client, auth_msg).await;
-            return;
+            return true;
         }
 
         let Some(uid) = authed_uid else {
             self.send_error(client, err_code::ACCESS_DENIED, "Authentication required");
-            return;
+            return true;
         };
 
         match base.msg_type.as_str() {
             msg_type::UPDATE_NAME => {
                 if let Ok(payload) =
                     serde_json::from_value::<UpdateNameMessage>(base.data.unwrap_or(Value::Null))
-                    && self
+                {
+                    let bounded = truncate_chars(payload.name.trim(), MAX_NAME_CHARS);
+                    if bounded.is_empty() {
+                        self.send_error(client, err_code::INVALID_MSG, "Name cannot be empty");
+                        return true;
+                    }
+                    if self
                         .db
-                        .update_profile(&uid, Some(&payload.name), None)
+                        .update_profile(&uid, Some(&bounded), None)
                         .await
                         .is_ok()
-                {
-                    self.send_auth_ok_refresh(client, &uid).await;
+                    {
+                        client.state.lock().await.name = bounded;
+                        self.send_auth_ok_refresh(client, &uid).await;
+                    }
                 }
             }
             msg_type::UPDATE_AVATAR => {
                 if let Ok(payload) =
                     serde_json::from_value::<UpdateAvatarMessage>(base.data.unwrap_or(Value::Null))
-                    && self
+                {
+                    let trimmed = payload.avatar_url.trim();
+                    if !is_valid_avatar_url(trimmed) {
+                        self.send_error(client, err_code::INVALID_MSG, "Invalid avatar URL");
+                        return true;
+                    }
+                    if self
                         .db
-                        .update_profile(&uid, None, Some(&payload.avatar_url))
+                        .update_profile(&uid, None, Some(trimmed))
                         .await
                         .is_ok()
-                {
-                    self.send_auth_ok_refresh(client, &uid).await;
+                    {
+                        client.state.lock().await.avatar_url = trimmed.to_string();
+                        self.send_auth_ok_refresh(client, &uid).await;
+                    }
                 }
             }
             msg_type::REFILL_COINS => match self.db.refill_coins(&uid).await {
@@ -348,22 +434,63 @@ impl Manager {
                 if let Ok(lb) = self.db.get_leaderboard(50).await {
                     let _ = client.tx.try_send(envelope(msg_type::LEADERBOARD_DATA, lb));
                 }
+                let my_rank = self.db.get_user_rank(&uid).await.ok().flatten();
+                let my_entry = self
+                    .db
+                    .get_user_by_id(&uid)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|u| u.to_stats_dto());
+                let _ = client.tx.try_send(envelope(
+                    msg_type::LEADERBOARD_MY_RANK,
+                    json!({ "myRank": my_rank, "myEntry": my_entry }),
+                ));
             }
             msg_type::FRIEND_REQUEST => {
                 if let Some(target) = base.data.as_ref().and_then(Value::as_str) {
-                    let _ = self.db.add_friend_request(&uid, target).await;
+                    let target = target.trim();
+                    match self.db.add_friend_request(&uid, target).await {
+                        Ok(()) => {
+                            self.send_friend_list(client, &uid).await;
+                            self.push_friend_list_to_user(target).await;
+                        }
+                        Err(e) => {
+                            self.send_error(client, err_code::INVALID_MSG, &e.to_string());
+                        }
+                    }
                 }
             }
             msg_type::FRIEND_ACCEPT => {
                 if let Some(target) = base.data.as_ref().and_then(Value::as_str) {
-                    let _ = self.db.accept_friend_request(&uid, target).await;
-                    self.send_friend_list(client, &uid).await;
+                    let target = target.trim();
+                    match self.db.accept_friend_request(&uid, target).await {
+                        Ok(()) => {
+                            self.send_friend_list(client, &uid).await;
+                            self.push_friend_list_to_user(target).await;
+                        }
+                        Err(e) => {
+                            self.send_error(client, err_code::INVALID_MSG, &e.to_string());
+                        }
+                    }
+                }
+            }
+            msg_type::FRIEND_DECLINE => {
+                if let Some(target) = base.data.as_ref().and_then(Value::as_str) {
+                    let target = target.trim();
+                    if self.db.decline_friend_request(&uid, target).await.is_ok() {
+                        self.send_friend_list(client, &uid).await;
+                        self.push_friend_list_to_user(target).await;
+                    }
                 }
             }
             msg_type::FRIEND_REMOVE => {
                 if let Some(target) = base.data.as_ref().and_then(Value::as_str) {
-                    let _ = self.db.remove_friend(&uid, target).await;
-                    self.send_friend_list(client, &uid).await;
+                    let target = target.trim();
+                    if self.db.remove_friend(&uid, target).await.is_ok() {
+                        self.send_friend_list(client, &uid).await;
+                        self.push_friend_list_to_user(target).await;
+                    }
                 }
             }
             msg_type::FRIEND_LIST => {
@@ -383,7 +510,7 @@ impl Manager {
                         err_code::FEATURE_OFF,
                         "Daily Challenges are currently disabled",
                     );
-                    return;
+                    return true;
                 }
                 match self.db.get_daily_challenges(&uid).await {
                     Ok(list) => {
@@ -403,7 +530,7 @@ impl Manager {
             }
             msg_type::CHALLENGE_CLAIM => {
                 let Some(challenge_id) = base.data.as_ref().and_then(Value::as_str) else {
-                    return;
+                    return true;
                 };
                 match self.db.claim_challenge_reward(&uid, challenge_id).await {
                     Ok(reward) => {
@@ -434,6 +561,9 @@ impl Manager {
                             && l.room.id == room.id
                         {
                             l.count = l.count.saturating_sub(1);
+                            if l.count == 0 {
+                                *lobby = None;
+                            }
                             true
                         } else {
                             false
@@ -468,6 +598,9 @@ impl Manager {
                             && l.room.id == room.id
                         {
                             l.count = l.count.saturating_sub(1);
+                            if l.count == 0 {
+                                *lobby = None;
+                            }
                         }
                     }
                     room.send_action(uid.clone(), base).await;
@@ -483,7 +616,7 @@ impl Manager {
                         err_code::DELETE_FAILED,
                         "Could not delete account data",
                     );
-                    return;
+                    return true;
                 }
                 self.send_error(
                     client,
@@ -496,7 +629,76 @@ impl Manager {
                 client.state.lock().await.current_room = None;
                 self.player_rooms.write().await.remove(&uid);
             }
-            msg_type::UPDATE_FCM => {}
+            msg_type::REPORT_USER => {
+                let Ok(payload) =
+                    serde_json::from_value::<ReportUserMessage>(base.data.unwrap_or(Value::Null))
+                else {
+                    self.send_error(client, err_code::INVALID_MSG, "Invalid report payload");
+                    return true;
+                };
+                let mut target_uid = payload.target_id.trim().to_string();
+                let mut room_id = payload.room_id.trim().to_string();
+                if let Some(room) = &current_room {
+                    if room_id.is_empty() {
+                        room_id = room.id.clone();
+                    }
+                    if let Some(resolved) = room.resolve_target(target_uid.clone()).await {
+                        target_uid = resolved;
+                    }
+                }
+                if let Err(e) = self
+                    .db
+                    .report_user(&uid, &target_uid, &payload.reason, &room_id)
+                    .await
+                {
+                    warn!("Failed to record user report: {}", e);
+                }
+            }
+            msg_type::BLOCK_USER => {
+                let Ok(payload) =
+                    serde_json::from_value::<BlockUserMessage>(base.data.unwrap_or(Value::Null))
+                else {
+                    self.send_error(client, err_code::INVALID_MSG, "Invalid block payload");
+                    return true;
+                };
+                let mut target_uid = payload.target_id.trim().to_string();
+                if let Some(room) = &current_room
+                    && let Some(resolved) = room.resolve_target(target_uid.clone()).await
+                {
+                    target_uid = resolved;
+                }
+                if target_uid.is_empty() || target_uid == uid {
+                    return true;
+                }
+                if let Err(e) = self.db.block_user(&uid, &target_uid).await {
+                    warn!("Failed to record user block: {}", e);
+                    return true;
+                }
+                {
+                    let mut st = client.state.lock().await;
+                    if !st.blocked_users.iter().any(|b| b == &target_uid) {
+                        st.blocked_users.push(target_uid.clone());
+                    }
+                }
+                if let Some(room) = &current_room {
+                    room.update_block(uid, target_uid).await;
+                }
+            }
+            msg_type::UPDATE_FCM => {
+                if let Some(data) = base.data.as_ref() {
+                    let token = data
+                        .as_str()
+                        .or_else(|| data.get("token").and_then(Value::as_str))
+                        .or_else(|| data.get("fcmToken").and_then(Value::as_str))
+                        .map(str::trim)
+                        .unwrap_or("");
+                    if !token.is_empty()
+                        && let Err(e) = self.db.update_fcm_token(&uid, token).await
+                    {
+                        warn!("Failed to update FCM token for {}: {}", uid, e);
+                    }
+                }
+            }
             _ => {
                 if let Some(room) = current_room {
                     room.send_action(uid, base).await;
@@ -505,6 +707,7 @@ impl Manager {
                 }
             }
         }
+        true
     }
 
     async fn handle_auth(&self, client: &ClientHandle, payload: AuthMessage) {
@@ -524,13 +727,14 @@ impl Manager {
             }
         };
 
-        let name = if !payload.name.trim().is_empty() {
+        let raw_name = if !payload.name.trim().is_empty() {
             payload.name.trim().to_string()
         } else {
             verified.name.unwrap_or_else(|| "Player".to_string())
         };
+        let name = truncate_chars(&raw_name, MAX_NAME_CHARS);
 
-        let avatar = if !payload.avatar_url.trim().is_empty() {
+        let raw_avatar = if !payload.avatar_url.trim().is_empty() {
             payload.avatar_url.trim().to_string()
         } else {
             verified.picture.unwrap_or_default()
@@ -553,16 +757,42 @@ impl Manager {
             }
         };
 
-        if !avatar.is_empty() && avatar != user.avatar_url {
-            let _ = self.db.update_profile(&user.id, None, Some(&avatar)).await;
-            user.avatar_url = avatar;
+        // #84 fix: Do not overwrite an existing custom /uploads/avatars/ URL with Google photoURL.
+        // #83 fix: Only accept valid https:// or /uploads/avatars/ URLs.
+        let has_custom_upload = user.avatar_url.contains("/uploads/avatars/");
+        if !raw_avatar.is_empty()
+            && is_valid_avatar_url(&raw_avatar)
+            && !has_custom_upload
+            && raw_avatar != user.avatar_url
+        {
+            let _ = self
+                .db
+                .update_profile(&user.id, None, Some(&raw_avatar))
+                .await;
+            user.avatar_url = raw_avatar;
         }
+
+        // #112 fix: Persist FCM token provided during AUTH.
+        if !payload.fcm_token.trim().is_empty() {
+            let _ = self
+                .db
+                .update_fcm_token(&user.id, payload.fcm_token.trim())
+                .await;
+        }
+
+        let blocked_users = self
+            .db
+            .get_blocked_users(&user.id)
+            .await
+            .unwrap_or_default();
 
         {
             let mut st = client.state.lock().await;
             st.user_id = Some(user.id.clone());
             st.name = user.name.clone();
             st.avatar_url = user.avatar_url.clone();
+            st.wins = user.wins;
+            st.blocked_users = blocked_users;
         }
 
         self.send_auth_ok(client, &user).await;
@@ -581,12 +811,23 @@ impl Manager {
                     user_id: user.id.clone(),
                     name: st.name.clone(),
                     avatar_url: st.avatar_url.clone(),
+                    wins: st.wins,
                     is_spectator: false,
+                    blocked_users: st.blocked_users.clone(),
                     tx: client.tx.clone(),
                 }
             };
-            let _ = room.join(rc).await;
+            if room.join(rc).await.is_err() {
+                client.state.lock().await.current_room = None;
+                self.player_rooms.write().await.remove(&user.id);
+            }
         }
+    }
+
+    async fn is_in_live_room(&self, room: &RoomHandle, uid: &str) -> bool {
+        room.get_info()
+            .await
+            .is_some_and(|info| info.player_ids.iter().any(|id| id == uid))
     }
 
     async fn handle_join_public(
@@ -596,8 +837,11 @@ impl Manager {
         current_room: Option<RoomHandle>,
     ) {
         if let Some(room) = current_room {
-            room.force_broadcast().await;
-            return;
+            if self.is_in_live_room(&room, uid).await {
+                room.force_broadcast().await;
+                return;
+            }
+            client.state.lock().await.current_room = None;
         }
 
         if let Some(room) = self.player_rooms.read().await.get(uid).cloned() {
@@ -610,12 +854,17 @@ impl Manager {
                     user_id: uid.to_string(),
                     name: st.name.clone(),
                     avatar_url: st.avatar_url.clone(),
+                    wins: st.wins,
                     is_spectator: false,
+                    blocked_users: st.blocked_users.clone(),
                     tx: client.tx.clone(),
                 }
             };
-            let _ = room.join(rc).await;
-            return;
+            if room.join(rc).await.is_ok() {
+                return;
+            }
+            client.state.lock().await.current_room = None;
+            self.player_rooms.write().await.remove(uid);
         }
 
         // Pre-check coins before reserving a lobby slot
@@ -635,6 +884,7 @@ impl Manager {
             );
             return;
         }
+        client.state.lock().await.wins = user.wins;
 
         let target = self.config.target_players;
         let room = {
@@ -668,7 +918,10 @@ impl Manager {
                 });
             }
 
-            let l = lobby.as_mut().expect("lobby initialized");
+            let Some(l) = lobby.as_mut() else {
+                self.send_error(client, err_code::GAME_ERROR, "Failed to allocate lobby");
+                return;
+            };
             l.count += 1;
             let assigned = l.room.clone();
             if l.count >= target {
@@ -686,7 +939,9 @@ impl Manager {
                 user_id: uid.to_string(),
                 name: default_player_name(uid, &st.name),
                 avatar_url: st.avatar_url.clone(),
+                wins: st.wins,
                 is_spectator: false,
+                blocked_users: st.blocked_users.clone(),
                 tx: client.tx.clone(),
             }
         };
@@ -696,6 +951,19 @@ impl Manager {
             .await
             .insert(uid.to_string(), room.clone());
         if let Err(e) = room.join(rc).await {
+            client.state.lock().await.current_room = None;
+            self.player_rooms.write().await.remove(uid);
+            {
+                let mut lobby = self.active_lobby.lock().await;
+                if let Some(l) = lobby.as_mut()
+                    && l.room.id == room.id
+                {
+                    l.count = l.count.saturating_sub(1);
+                    if l.count == 0 {
+                        *lobby = None;
+                    }
+                }
+            }
             self.send_error(client, err_code::GAME_ERROR, &e);
         }
     }
@@ -706,13 +974,17 @@ impl Manager {
         uid: &str,
         data: CreatePrivateRoomMessage,
     ) {
-        if client.state.lock().await.current_room.is_some() {
-            self.send_error(
-                client,
-                err_code::ALREADY_IN_ROOM,
-                "You are already in a room",
-            );
-            return;
+        let existing = client.state.lock().await.current_room.clone();
+        if let Some(room) = existing {
+            if self.is_in_live_room(&room, uid).await {
+                self.send_error(
+                    client,
+                    err_code::ALREADY_IN_ROOM,
+                    "You are already in a room",
+                );
+                return;
+            }
+            client.state.lock().await.current_room = None;
         }
 
         // #38 fix: Validate bootAmount & maxPlayers bounds
@@ -726,10 +998,20 @@ impl Manager {
         }
         let boot = data.boot_amount.round() as i64;
         let max_players = data.max_players.clamp(2, 10);
+        let room_name = {
+            let bounded = truncate_chars(data.room_name.trim(), MAX_ROOM_NAME_CHARS);
+            if bounded.is_empty() {
+                "Private Room".to_string()
+            } else {
+                bounded
+            }
+        };
 
         if boot > 0 {
             match self.db.get_or_create_user(uid, "").await {
-                Ok(u) if u.coins >= boot => {}
+                Ok(u) if u.coins >= boot => {
+                    client.state.lock().await.wins = u.wins;
+                }
                 _ => {
                     self.send_error(
                         client,
@@ -742,9 +1024,9 @@ impl Manager {
         }
 
         let code = self.generate_room_code().await;
-        let room_id = format!("private_{code}_{}", Utc::now().timestamp());
+        let room_id = format!("private_{code}_{}", Utc::now().timestamp_millis());
         let settings = RoomSettings {
-            name: data.room_name.clone(),
+            name: room_name.clone(),
             code: code.clone(),
             password: data.password,
             is_private: true,
@@ -764,7 +1046,14 @@ impl Manager {
             self.room_stop_tx.clone(),
             self.expired_tx.clone(),
         );
-        self.rooms.write().await.insert(code.clone(), room.clone());
+        self.rooms
+            .write()
+            .await
+            .insert(room_id.clone(), room.clone());
+        self.room_codes
+            .write()
+            .await
+            .insert(code.clone(), room_id.clone());
 
         let created_at = Utc::now().timestamp();
         let _ = client.tx.try_send(envelope(
@@ -772,7 +1061,7 @@ impl Manager {
             json!({
                 "roomCode": code,
                 "roomId": room_id,
-                "roomName": data.room_name,
+                "roomName": room_name,
                 "hostId": uid,
                 "createdAt": created_at,
             }),
@@ -787,7 +1076,9 @@ impl Manager {
                 user_id: uid.to_string(),
                 name: default_player_name(uid, &st.name),
                 avatar_url: st.avatar_url.clone(),
+                wins: st.wins,
                 is_spectator: false,
+                blocked_users: st.blocked_users.clone(),
                 tx: client.tx.clone(),
             }
         };
@@ -795,7 +1086,14 @@ impl Manager {
             .write()
             .await
             .insert(uid.to_string(), room.clone());
-        let _ = room.join(rc).await;
+        if let Err(e) = room.join(rc).await {
+            client.state.lock().await.current_room = None;
+            self.player_rooms.write().await.remove(uid);
+            self.rooms.write().await.remove(&room_id);
+            self.room_codes.write().await.remove(&code);
+            room.stop().await;
+            self.send_error(client, err_code::GAME_ERROR, &e);
+        }
     }
 
     async fn join_private_room(
@@ -804,16 +1102,29 @@ impl Manager {
         uid: &str,
         data: JoinPrivateRoomMessage,
     ) {
-        if client.state.lock().await.current_room.is_some() {
-            self.send_error(
-                client,
-                err_code::ALREADY_IN_ROOM,
-                "You are already in a room",
-            );
-            return;
+        let existing = client.state.lock().await.current_room.clone();
+        if let Some(room) = existing {
+            if self.is_in_live_room(&room, uid).await {
+                self.send_error(
+                    client,
+                    err_code::ALREADY_IN_ROOM,
+                    "You are already in a room",
+                );
+                return;
+            }
+            client.state.lock().await.current_room = None;
         }
 
-        let Some(room) = self.rooms.read().await.get(&data.room_code).cloned() else {
+        let room_id = self
+            .room_codes
+            .read()
+            .await
+            .get(data.room_code.trim())
+            .cloned();
+        let Some(room) = (match room_id {
+            Some(rid) => self.rooms.read().await.get(&rid).cloned(),
+            None => None,
+        }) else {
             self.send_error(client, err_code::ROOM_NOT_FOUND, "Room not found");
             return;
         };
@@ -828,6 +1139,15 @@ impl Manager {
             return;
         };
 
+        if data.is_spectator && !info.spectator_mode {
+            self.send_error(
+                client,
+                err_code::ACCESS_DENIED,
+                "Spectators are not allowed in this room",
+            );
+            return;
+        }
+
         if !data.is_spectator && info.player_count >= info.max_players {
             self.send_error(client, err_code::ROOM_FULL, "Room is full");
             return;
@@ -836,7 +1156,9 @@ impl Manager {
         // #38 fix: Check coin balance on join too
         if !data.is_spectator && info.boot_amount > 0 {
             match self.db.get_or_create_user(uid, "").await {
-                Ok(u) if u.coins >= info.boot_amount => {}
+                Ok(u) if u.coins >= info.boot_amount => {
+                    client.state.lock().await.wins = u.wins;
+                }
                 _ => {
                     self.send_error(
                         client,
@@ -857,7 +1179,9 @@ impl Manager {
                 user_id: uid.to_string(),
                 name: default_player_name(uid, &st.name),
                 avatar_url: st.avatar_url.clone(),
+                wins: st.wins,
                 is_spectator: data.is_spectator,
+                blocked_users: st.blocked_users.clone(),
                 tx: client.tx.clone(),
             }
         };
@@ -874,12 +1198,18 @@ impl Manager {
             return;
         }
 
+        let translated_host = if info.host_id == uid {
+            uid.to_string()
+        } else {
+            info.host_session_id
+        };
+
         let _ = client.tx.try_send(envelope(
             msg_type::ROOM_JOINED,
             json!({
                 "roomCode": info.room_code,
                 "roomName": info.room_name,
-                "hostId": info.host_id,
+                "hostId": translated_host,
                 "createdAt": info.created_at,
             }),
         ));
@@ -896,7 +1226,7 @@ impl Manager {
                     })
                     .collect()
             };
-            if !self.rooms.read().await.contains_key(&code) {
+            if !self.room_codes.read().await.contains_key(&code) {
                 return code;
             }
         }
@@ -914,6 +1244,8 @@ impl Manager {
         if l.started_at.elapsed() > self.config.lobby_timeout {
             if self.config.enable_bot_players {
                 let _ = l.room.tx.send(RoomCommand::FillBotsAndStart).await;
+            } else {
+                let _ = l.room.tx.send(RoomCommand::LobbyTimeout).await;
             }
             *lobby = None;
         }
@@ -945,6 +1277,10 @@ impl Manager {
             {
                 room.stop().await;
                 self.rooms.write().await.remove(&key);
+                self.room_codes
+                    .write()
+                    .await
+                    .retain(|_, rid| rid != &room.id);
             }
         }
     }
@@ -968,6 +1304,19 @@ impl Manager {
     async fn send_friend_list(&self, client: &ClientHandle, uid: &str) {
         if let Ok(friends) = self.db.get_friends(uid).await {
             let _ = client.tx.try_send(envelope(msg_type::FRIEND_LIST, friends));
+        }
+    }
+
+    async fn push_friend_list_to_user(&self, target_uid: &str) {
+        let Ok(friends) = self.db.get_friends(target_uid).await else {
+            return;
+        };
+        let msg = envelope(msg_type::FRIEND_LIST, friends);
+        let clients: Vec<ClientHandle> = self.clients.read().await.values().cloned().collect();
+        for c in clients {
+            if c.state.lock().await.user_id.as_deref() == Some(target_uid) {
+                let _ = c.tx.try_send(msg.clone());
+            }
         }
     }
 
@@ -1063,13 +1412,30 @@ impl Manager {
     }
 
     pub async fn shutdown(&self) {
+        let _ = self.shutdown_tx.send(true);
         let rooms: Vec<RoomHandle> = self.rooms.read().await.values().cloned().collect();
         info!("Manager shutting down {} rooms", rooms.len());
         for r in rooms {
             r.stop().await;
         }
-        if let Err(e) = self.db.flush_coins().await {
-            error!("Error flushing coins on shutdown: {}", e);
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < deadline {
+            if self.clients.read().await.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
         }
     }
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    s.chars().take(max_chars).collect()
+}
+
+pub fn is_valid_avatar_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 || trimmed.contains("..") {
+        return false;
+    }
+    trimmed.starts_with("https://") || trimmed.starts_with("/uploads/avatars/")
 }

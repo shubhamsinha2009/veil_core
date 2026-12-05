@@ -61,6 +61,11 @@ pub struct Session {
     pub voice_relay: Arc<dyn VoiceRelay>,
     pub disconnect_times: HashMap<String, Instant>,
     pub ready_clients: HashSet<String>,
+    pub paid_boots: HashMap<String, i64>,
+    pub total_paid_pot: i64,
+    pub coin_deltas: HashMap<String, i64>,
+    pub forfeited_players: Vec<String>,
+    pub match_started_at: Option<i64>,
     pub created_at: i64,
     pub last_full_sync: Instant,
 }
@@ -80,6 +85,11 @@ impl Session {
             voice_relay,
             disconnect_times: HashMap::new(),
             ready_clients: HashSet::new(),
+            paid_boots: HashMap::new(),
+            total_paid_pot: 0,
+            coin_deltas: HashMap::new(),
+            forfeited_players: Vec::new(),
+            match_started_at: None,
             created_at: Utc::now().timestamp(),
             last_full_sync: Instant::now(),
         }
@@ -131,6 +141,7 @@ impl Session {
                     broadcast_event: Some(BroadcastEvent {
                         event_type: "PLAY_CARDS".to_string(),
                         payload: json!({
+                            "eventId": self.game.last_event_id,
                             "playerId": player_id,
                             "count": count,
                             "declaredRank": payload.declared_rank,
@@ -164,6 +175,7 @@ impl Session {
                     broadcast_event: Some(BroadcastEvent {
                         event_type: "PASS".to_string(),
                         payload: json!({
+                            "eventId": self.game.last_event_id,
                             "playerId": player_id,
                             "nextPlayerId": self.game.active_player_id(),
                             "turnStartTime": self.game.turn_start_time,
@@ -188,6 +200,12 @@ impl Session {
                 let Ok(payload) = serde_json::from_value::<ChatMessage>(data) else {
                     return ActionResult::default();
                 };
+                let trimmed = payload.message.trim();
+                if trimmed.is_empty() {
+                    return ActionResult::default();
+                }
+                let bounded: String = trimmed.chars().take(200).collect();
+                let filtered = filter_profanity(&bounded);
                 let name = self
                     .game
                     .player(player_id)
@@ -199,7 +217,7 @@ impl Session {
                         payload: json!({
                             "senderId": player_id,
                             "senderName": name,
-                            "message": payload.message,
+                            "message": filtered,
                             "time": Utc::now().timestamp(),
                         }),
                     }),
@@ -271,5 +289,74 @@ impl Session {
 
             _ => ActionResult::default(),
         }
+    }
+}
+
+const PROFANITY_WORDS: &[&str] = &[
+    "fuck", "shit", "bitch", "asshole", "bastard", "dick", "cunt", "faggot", "nigger", "nigga",
+    "whore", "slut", "retard",
+];
+
+pub fn filter_profanity(input: &str) -> String {
+    let mut out = input.to_string();
+    for word in PROFANITY_WORDS {
+        let lower = out.to_ascii_lowercase();
+        let mut result = String::with_capacity(out.len());
+        let mut idx = 0;
+        while let Some(pos) = lower[idx..].find(word) {
+            let abs_pos = idx + pos;
+            let end_pos = abs_pos + word.len();
+            let left_ok = abs_pos == 0
+                || !out[..abs_pos]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric);
+            let right_ok = end_pos == out.len()
+                || !out[end_pos..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_alphanumeric);
+            if left_ok && right_ok {
+                result.push_str(&out[idx..abs_pos]);
+                result.push_str("***");
+                idx = end_pos;
+            } else {
+                result.push_str(&out[idx..end_pos]);
+                idx = end_pos;
+            }
+        }
+        if idx > 0 {
+            result.push_str(&out[idx..]);
+            out = result;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{config::TurnConfig, game::NoopVoiceRelay};
+
+    #[test]
+    fn chat_filters_profanity_and_bounds_length() {
+        let relay = Arc::new(NoopVoiceRelay::new(TurnConfig::from_env()));
+        let mut session = Session::new("r1", RoomSettings::public_lobby(5, 100), relay);
+        session.game.add_player("u1", "Alice", "").unwrap();
+
+        let long_msg = format!("hello shit {}", "a".repeat(250));
+        let res = session.handle_action(
+            "u1",
+            &BaseMessage {
+                msg_type: msg_type::CHAT.to_string(),
+                seq: None,
+                data: Some(json!({ "message": long_msg })),
+            },
+        );
+        let evt = res.broadcast_event.unwrap();
+        let msg = evt.payload["message"].as_str().unwrap();
+        assert!(msg.chars().count() <= 200);
+        assert!(msg.contains("***"));
+        assert!(!msg.to_ascii_lowercase().contains("shit"));
     }
 }

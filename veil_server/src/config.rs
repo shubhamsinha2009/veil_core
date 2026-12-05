@@ -10,16 +10,46 @@ pub struct FeatureFlags {
     pub enable_admin_dashboard: bool,
     pub enable_voice_chat: bool,
     pub enable_game_chat: bool,
+    pub enable_private_rooms: bool,
+    pub enable_friends_match: bool,
+    pub enable_bot_players: bool,
+    pub enable_inner_circle: bool,
+    pub enable_global_rankings: bool,
+    pub enable_elite_decks: bool,
+}
+
+impl Default for FeatureFlags {
+    fn default() -> Self {
+        Self {
+            enable_daily_challenges: false,
+            enable_tournaments: false,
+            enable_admin_dashboard: false,
+            enable_voice_chat: false,
+            enable_game_chat: false,
+            enable_private_rooms: true,
+            enable_friends_match: false,
+            enable_bot_players: false,
+            enable_inner_circle: false,
+            enable_global_rankings: true,
+            enable_elite_decks: false,
+        }
+    }
 }
 
 impl FeatureFlags {
     pub fn from_env() -> Self {
         Self {
-            enable_daily_challenges: env_bool("ENABLE_DAILY_CHALLENGES", true),
+            enable_daily_challenges: env_bool("ENABLE_DAILY_CHALLENGES", false),
             enable_tournaments: env_bool("ENABLE_TOURNAMENTS", false),
-            enable_admin_dashboard: env_bool("ENABLE_ADMIN_DASHBOARD", true),
+            enable_admin_dashboard: env_bool("ENABLE_ADMIN_DASHBOARD", false),
             enable_voice_chat: env_bool("ENABLE_VOICE_CHAT", false),
             enable_game_chat: env_bool("ENABLE_GAME_CHAT", false),
+            enable_private_rooms: env_bool("ENABLE_PRIVATE_ROOMS", true),
+            enable_friends_match: env_bool("ENABLE_FRIENDS_MATCH", false),
+            enable_bot_players: env_bool("ENABLE_BOT_PLAYERS", false),
+            enable_inner_circle: env_bool("ENABLE_INNER_CIRCLE", false),
+            enable_global_rankings: env_bool("ENABLE_GLOBAL_RANKINGS", true),
+            enable_elite_decks: env_bool("ENABLE_ELITE_DECKS", false),
         }
     }
 }
@@ -63,6 +93,9 @@ pub struct ServerConfig {
     pub target_players: usize,
     pub default_boot_amount: i64,
     pub allowed_origins: Vec<String>,
+    pub public_base_url: Option<String>,
+    pub max_ws_connections: usize,
+    pub max_conns_per_ip: usize,
     pub feature_flags: FeatureFlags,
     pub turn: TurnConfig,
 }
@@ -132,6 +165,23 @@ impl ServerConfig {
             .map(ToOwned::to_owned)
             .collect();
 
+        let public_base_url = env::var("PUBLIC_BASE_URL")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty());
+
+        let max_ws_connections = env::var("MAX_WS_CONNECTIONS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(2000);
+
+        let max_conns_per_ip = env::var("MAX_CONNS_PER_IP")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(20);
+
         Self {
             port,
             db_path,
@@ -150,6 +200,9 @@ impl ServerConfig {
             target_players,
             default_boot_amount: 100,
             allowed_origins,
+            public_base_url,
+            max_ws_connections,
+            max_conns_per_ip,
             feature_flags: FeatureFlags::from_env(),
             turn: TurnConfig::from_env(),
         }
