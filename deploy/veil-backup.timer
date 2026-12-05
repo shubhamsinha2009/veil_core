@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly Veil SQLite & Avatar Backup Timer
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+Unit=veil-backup.service
+
+[Install]
+WantedBy=timers.target

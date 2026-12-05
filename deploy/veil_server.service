@@ -1,0 +1,26 @@
+[Unit]
+Description=Veil Multiplayer Game Server (Rust)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/veil/prod.env
+ExecStart=/usr/local/bin/veil_server
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+LimitNOFILE=65536
+
+# Basic hardening compatible with /etc/veil and /root/veil_data_* paths
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=veil_server
+
+[Install]
+WantedBy=multi-user.target

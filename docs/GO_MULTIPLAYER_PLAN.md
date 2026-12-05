@@ -1,6 +1,6 @@
-# Online Multiplayer – Go WebSocket + Firebase Auth
+# Online Multiplayer — Rust (`veil_server`) WebSocket + Firebase Auth
 
-## Architecture (LOCKED 🔒)
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -10,83 +10,74 @@ flowchart LR
         WSH[WebSocketSessionHandler]
         FA[Firebase Auth]
     end
-    
-    subgraph Server["Go Server (Vultr Mumbai)"]
-        WS[WebSocket Handler]
+
+    subgraph Server["Rust Server (veil_server — Axum + Tokio + SQLite)"]
+        API[HTTP / WS Router]
+        TV[Firebase JWT Verifier]
         RM[Room Manager]
-        GE[Game Engine]
-        TV[Token Verifier]
+        RA[Room Actor + Game Engine]
+        DB[(SQLite / SQLx)]
     end
-    
+
     FA -->|ID Token| WSH
-    WSH <-->|WebSocket| WS
-    WS --> TV -->|Verify| FA
-    WS --># Veil: Full App Production Roadmap
-
-A comprehensive plan to build, test, and launch the complete Veil (Bluff) experience, including Social, Progression, and Scalable Multiplayer.
-
----
-
-## The "Full App" Vision
-The goal is to move beyond a simple card game engine into a complete social ecosystem. The "Full App" being tested locally will include:
-- **Social**: Friends list, online status, private invites.
-- **Progression**: Levels, XP, Ranks, and detailed Player Statistics.
-- **Ecosphere**: Global leaderboards and a cosmetics shop.
-- **Multiplayer**: Robust, server-authoritative WebSocket engine.
-
----
-
-## **PHASE 1 IMPLEMENTATION (COMPLETED ✅)**
-
-The Go Server scaffolding is complete and resides in `veil_core/server/`.
-
-### Directory Structure
-
-```
-server/
-├── main.go             # Entry point (Port 8080)
-├── protocol/           # JSON Message Contracts
-│   └── messages.go
-├── room/               # Room & Client Management
-│   ├── client.go       # WebSocket Read/Write Pumps
-│   ├── manager.go      # Global Room Registry
-│   └── room.go         # Game Loop & State Hub
-├── game/               # Core Gameplay Logic (Engine)
-│   ├── constants.go    # Phases, Max Players
-│   ├── deck.go         # Card/Suit/Rank logic
-│   ├── logic.go        # PlayCards/Pass/Challenge implementation
-│   ├── player.go       # Hand management
-│   └── state.go        # SessionState struct
-└── main_test.go        # Integration Test (Auth -> Join -> Start)
+    WSH <-->|WebSocket / JSON| API
+    API --> TV -->|JWKS Verify| FA
+    API --> RM --> RA
+    RM --> DB
+    RA --> DB
 ```
 
-### Verified Features
-1.  **WebSocket Connectivity**: `gorilla/websocket` integration working.
-2.  **Room System**: Dynamic creation of rooms (auto-creates "demo" room for now).
-3.  **Game Engine**: Complete port of Bluff rules (Turn cycles, Challenges, Last Move tracking).
-4.  **Integration**: `main_test.go` confirms 2 mock clients can join and start a game.
-
 ---
 
-## **PHASE 2 PLAN (NEXT STEP)**
+## Server Implementation (`veil_server/`)
 
-### Flutter Client
-- Dependency: `web_socket_channel`
-- Handler: `WebSocketSessionHandler.dart` implementing `GameSessionHandler` interface.
-- UI: "Play Online" button in Lobby.
+The authoritative multiplayer server is written in **Rust** using **Axum**, **Tokio**, and **SQLite** (`sqlx`):
+
+```text
+veil_server/
+├── Cargo.toml                  # Crate dependencies & metadata
+├── Cargo.lock                  # Locked dependency graph for reproducible builds
+├── Dockerfile                  # Multi-stage container build (rust -> bookworm-slim)
+├── migrations/                 # Embedded SQLx SQLite migrations
+├── src/
+│   ├── main.rs                 # Entrypoint, HTTP/WS server, graceful shutdown
+│   ├── lib.rs                  # Library root for integration tests
+│   ├── config.rs               # Environment config, feature flags, TURN config
+│   ├── auth/mod.rs             # Firebase RS256 JWT verification + mock auth toggle
+│   ├── db/mod.rs               # SQLite persistence (users, coins, matches, friends, challenges)
+│   ├── api/mod.rs              # REST endpoints, WS upgrade, avatar upload & static serving
+│   ├── protocol/mod.rs         # WebSocket message types, payloads, and error codes
+│   ├── game/                   # Core Bluff engine (deck, player hands, rules, voice state)
+│   └── room/                   # RoomManager, per-room RoomActor loop, Client Session
+└── tests/
+    └── integration.rs          # End-to-end WebSocket & SQLite integration tests
+```
 
 ---
 
 ## Message Protocol (JSON over WebSocket)
 
+Every message uses the `BaseMessage` envelope:
+
+```json
+{ "type": "<MESSAGE_TYPE>", "seq": 1, "data": { ... } }
+```
+
 ### Client → Server
 
 ```json
 // Auth (first message after connect)
-{ "type": "AUTH", "token": "<firebase_id_token>" }
+{ "type": "AUTH", "data": { "token": "<firebase_id_token>", "name": "Player", "avatar_url": "" } }
+
+// Matchmaking & Private Rooms
+{ "type": "JOIN_ROOM", "data": { "roomId": "public", "bootAmount": 100 } }
+{ "type": "CREATE_PRIVATE_ROOM", "data": { "roomName": "Table 1", "bootAmount": 100, "maxPlayers": 5 } }
+{ "type": "JOIN_PRIVATE_ROOM", "data": { "code": "ABC123" } }
+{ "type": "START_PRIVATE_GAME" }
+{ "type": "CLIENT_READY" }
 
 // Game Actions
-{ "type": "PLAY_CARDS", "cardIds": ["c1", "c2"], "declaredRank": "seven" }
+{ "type": "PLAY_CARDS", "data": { "cardIds": ["c1", "c2"], "declaredRank": "seven" } }
 { "type": "PASS" }
 { "type": "CHALLENGE" }
 ```
@@ -95,18 +86,31 @@ server/
 
 ```json
 // Auth Response
-{ "type": "AUTH_OK", "playerId": "uid123" }
-{ "type": "AUTH_FAIL", "reason": "invalid_token" }
+{ "type": "AUTH_OK", "data": { "playerId": "uid123", "isAdmin": false } }
+{ "type": "AUTH_FAIL", "data": { "reason": "invalid_token" } }
 
-// Game State
-{ "type": "GAME_STATE", "state": { /* full state */ } }
-{ "type": "PLAYER_JOINED", "player": { "id": "...", "name": "..." } }
+// Room & Game State
+{ "type": "ROOM_CREATED", "data": { "roomId": "...", "roomCode": "ABC123" } }
+{ "type": "ROOM_UPDATE", "data": { "roomId": "...", "participants": [ ... ] } }
+{ "type": "GAME_STATE", "data": { /* authoritative room/table state */ } }
+{ "type": "GAME_ACTION", "data": { /* incremental move/chat/event delta */ } }
+
 // Error
-{ "type": "ERROR", "code": "NOT_YOUR_TURN", "message": "..." }
+{ "type": "ERROR", "data": { "code": "NOT_YOUR_TURN", "message": "..." } }
 ```
 
 ---
 
 ## Reference Commands
-**Test Server (Local):** `go test -v ./server/...` or `cd server && go test -v`
-**Run Server:** `cd server && go run .`
+
+```bash
+cd veil_server
+
+# Run formatting, lints, and tests
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+
+# Run locally with mock auth enabled for development
+ALLOW_MOCK_AUTH=true cargo run
+```

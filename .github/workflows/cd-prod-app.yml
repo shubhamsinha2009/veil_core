@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - "app_prod_v*"
-      - "go_prod_v*" # Triggers both
 
 jobs:
   vars:
@@ -17,8 +16,7 @@ jobs:
         id: vars
         run: |
           TAG_NAME=${{ github.ref_name }}
-          # Handle both app_prod_v1.0 and go_prod_v1.0
-          VERSION_NAME=${TAG_NAME#*_prod_v}
+          VERSION_NAME=${TAG_NAME#app_prod_v}
           echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
 
   build:
@@ -55,9 +53,6 @@ jobs:
           mkdir -p android/app/src/prod
           echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | tr -d '\n ' | base64 --decode > android/app/src/prod/google-services.json
 
-          # satisfy pubspec.yaml requirement for .env file
-          touch .env
-
       - name: Setup Build Number
         run: |
           OFFSET=${{ vars.VERSION_CODE_OFFSET }}
@@ -71,7 +66,7 @@ jobs:
         env:
           SERVER_URL: ${{ secrets.SERVER_URL }}
           API_URL: ${{ secrets.API_URL }}
-          MASTER_ADMIN_ID: ${{ secrets.ADMIN_UIDS }}
+          ADMIN_UIDS: ${{ secrets.ADMIN_UIDS }}
           ENABLE_GAME_CHAT: ${{ vars.ENABLE_GAME_CHAT }}
         run: |
           DART_DEFINES="--dart-define=ENV=production"
@@ -81,8 +76,8 @@ jobs:
           if [ ! -z "$API_URL" ]; then
             DART_DEFINES="$DART_DEFINES --dart-define=API_URL=$API_URL"
           fi
-          if [ ! -z "$MASTER_ADMIN_ID" ]; then
-            DART_DEFINES="$DART_DEFINES --dart-define=MASTER_ADMIN_ID=$MASTER_ADMIN_ID"
+          if [ ! -z "$ADMIN_UIDS" ]; then
+            DART_DEFINES="$DART_DEFINES --dart-define=ADMIN_UIDS=$ADMIN_UIDS"
           fi
           if [ ! -z "$ENABLE_GAME_CHAT" ]; then
             DART_DEFINES="$DART_DEFINES --dart-define=ENABLE_GAME_CHAT=$ENABLE_GAME_CHAT"
@@ -103,7 +98,7 @@ jobs:
         env:
           SERVER_URL: ${{ secrets.SERVER_URL }}
           API_URL: ${{ secrets.API_URL }}
-          MASTER_ADMIN_ID: ${{ secrets.ADMIN_UIDS }}
+          ADMIN_UIDS: ${{ secrets.ADMIN_UIDS }}
           ENABLE_GAME_CHAT: ${{ vars.ENABLE_GAME_CHAT }}
         run: |
           DART_DEFINES="--dart-define=ENV=production"
@@ -113,8 +108,8 @@ jobs:
           if [ ! -z "$API_URL" ]; then
             DART_DEFINES="$DART_DEFINES --dart-define=API_URL=$API_URL"
           fi
-          if [ ! -z "$MASTER_ADMIN_ID" ]; then
-            DART_DEFINES="$DART_DEFINES --dart-define=MASTER_ADMIN_ID=$MASTER_ADMIN_ID"
+          if [ ! -z "$ADMIN_UIDS" ]; then
+            DART_DEFINES="$DART_DEFINES --dart-define=ADMIN_UIDS=$ADMIN_UIDS"
           fi
           if [ ! -z "$ENABLE_GAME_CHAT" ]; then
             DART_DEFINES="$DART_DEFINES --dart-define=ENABLE_GAME_CHAT=$ENABLE_GAME_CHAT"
