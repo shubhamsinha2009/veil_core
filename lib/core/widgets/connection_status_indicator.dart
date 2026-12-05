@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../engine/domain/models/session_enums.dart';
 
 class ConnectionStatusIndicator extends StatelessWidget {

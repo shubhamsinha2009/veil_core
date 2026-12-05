@@ -4,14 +4,53 @@ on:
   push:
     tags:
       - "server_dev_v*"
-      - "go_dev_v*"
+      - "rust_dev_v*"
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust 1.100.1
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Build release binary
+        working-directory: veil_server
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: cargo build --release
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: veil-server-dev
+          path: veil_server/target/release/veil_server
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment: dev
     steps:
-      - name: Deploy to Server via SSH
+      - name: Download binary
+        uses: actions/download-artifact@v4
+        with:
+          name: veil-server-dev
+          path: dist
+
+      - name: Upload binary to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: root
+          key: ${{ secrets.SSH_KEY }}
+          source: "dist/veil_server"
+          target: "/tmp/veil_server_dev"
+          strip_components: 1
+
+      - name: Install and restart systemd service
         uses: appleboy/ssh-action@v1.0.3
         env:
           FIREBASE_CREDS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -28,68 +67,56 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           envs: FIREBASE_CREDS,ADMIN_UIDS,ENABLE_VOICE_CHAT,ENABLE_GAME_CHAT,ENABLE_DAILY_CHALLENGES,ENABLE_TOURNAMENTS,ENABLE_ADMIN_DASHBOARD,MAX_PLAYERS
           script: |
-            # Extract version from tag
+            set -e
             VERSION="${{ github.ref_name }}"
-            echo "Deploying version: $VERSION"
+            echo "Deploying dev version: $VERSION"
 
-            # Update code
-            cd ~/veil_core
-            git fetch --all --tags
-            git checkout ${{ github.ref_name }}
-
-            # Write credentials
+            mkdir -p /etc/veil /root/veil_data_dev /root/veil_uploads_dev/avatars
             echo "$FIREBASE_CREDS" > /root/firebase-service-account-dev.json
 
-            # Create .env file for docker-compose
-            cat <<EOF > /root/.env
+            cat <<EOF > /etc/veil/dev.env
+            PORT=8080
+            VERSION=$VERSION
+            DB_PATH=/root/veil_data_dev/veil.db
+            UPLOAD_DIR=/root/veil_uploads_dev
+            GOOGLE_APPLICATION_CREDENTIALS=/root/firebase-service-account-dev.json
             ADMIN_UIDS=$ADMIN_UIDS
-            ENABLE_VOICE_CHAT=$ENABLE_VOICE_CHAT
-            ENABLE_GAME_CHAT=$ENABLE_GAME_CHAT
-            ENABLE_DAILY_CHALLENGES=$ENABLE_DAILY_CHALLENGES
-            ENABLE_TOURNAMENTS=$ENABLE_TOURNAMENTS
-            ENABLE_ADMIN_DASHBOARD=$ENABLE_ADMIN_DASHBOARD
-            MAX_PLAYERS=$MAX_PLAYERS
+            ENABLE_VOICE_CHAT=${ENABLE_VOICE_CHAT:-false}
+            ENABLE_GAME_CHAT=${ENABLE_GAME_CHAT:-false}
+            ENABLE_DAILY_CHALLENGES=${ENABLE_DAILY_CHALLENGES:-false}
+            ENABLE_TOURNAMENTS=${ENABLE_TOURNAMENTS:-false}
+            ENABLE_ADMIN_DASHBOARD=${ENABLE_ADMIN_DASHBOARD:-true}
+            MAX_PLAYERS=${MAX_PLAYERS:-10}
             EOF
 
-            # Build image with version
-            cd server
-            docker build --network=host --build-arg VERSION=$VERSION -t veil-server:dev .
+            mv /tmp/veil_server_dev /usr/local/bin/veil-server-dev
+            chmod +x /usr/local/bin/veil-server-dev
 
-            # Ensure docker-compose.yml is up to date
-            cp ~/veil_core/docker-compose-production.yml /root/docker-compose.yml
+            cat <<'EOF' > /etc/systemd/system/veil-game-dev.service
+            [Unit]
+            Description=Veil Game Server (Dev)
+            After=network.target
 
-            # Ensure Docker is healthy and iptables rules exist
-            if ! iptables -t nat -L DOCKER >/dev/null 2>&1; then
-              echo "⚠️ Docker iptables chains missing. Restarting Docker..."
-              systemctl restart docker
-              sleep 5
-            fi
+            [Service]
+            Type=simple
+            EnvironmentFile=/etc/veil/dev.env
+            ExecStart=/usr/local/bin/veil-server-dev
+            Restart=always
+            RestartSec=3
 
-            # Clean up disk space (Aggressive: removes all unused images to free up to 30GB+)
-            echo "🧹 Performing deep Docker cleanup..."
-            docker system prune -a -f
+            [Install]
+            WantedBy=multi-user.target
+            EOF
 
-            # Restart container using docker compose
-            cd /root
-            docker compose up -d --force-recreate veil-game-dev
+            systemctl daemon-reload
+            systemctl enable veil-game-dev
+            systemctl restart veil-game-dev
+            sleep 3
+            systemctl is-active --quiet veil-game-dev
 
-            # Health check
-            sleep 5
-            if [ "$(docker inspect -f '{{.State.Running}}' veil-game-dev)" != "true" ]; then
-              echo "Error: Container failed to start!"
-              docker logs veil-game-dev
-              exit 1
-            fi
-
-            # Verify version
-            echo "Verifying deployed version..."
             DEPLOYED_VERSION=$(curl -s http://localhost:8080/api/version | grep -o '"version":"[^"]*"' | cut -d'"' -f4)
-            echo "Expected: $VERSION"
-            echo "Deployed: $DEPLOYED_VERSION"
-
             if [ "$DEPLOYED_VERSION" != "$VERSION" ]; then
-              echo "❌ Version mismatch! Expected $VERSION but got $DEPLOYED_VERSION"
+              echo "Version mismatch! Expected $VERSION, got $DEPLOYED_VERSION"
               exit 1
             fi
-
-            echo "✅ Dev deployment successful! Version $VERSION verified."
+            echo "Dev deployment successful! Version $VERSION verified."

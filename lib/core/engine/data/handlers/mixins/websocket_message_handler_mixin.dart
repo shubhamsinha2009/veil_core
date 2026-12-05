@@ -480,7 +480,11 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       currentPhase: phase,
       activeParticipantId:
           participants.any(
-            (p) => p.isMe && (p.id == activeId || p.sessionId == activeId),
+            (p) =>
+                p.isMe &&
+                (p.id == activeId ||
+                    p.sessionId == activeId ||
+                    (myId != null && activeId == myId)),
           )
           ? 'me'
           : activeId,

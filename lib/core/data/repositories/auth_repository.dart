@@ -5,6 +5,7 @@ import '../../utils/app_logger.dart';
 class AuthRepository {
   FirebaseAuth? _firebaseAuthInstance;
   GoogleSignIn? _googleSignInInstance;
+  bool _googleInitialized = false;
 
   AuthRepository({FirebaseAuth? firebaseAuth, GoogleSignIn? googleSignIn})
     : _firebaseAuthInstance = firebaseAuth,
@@ -12,7 +13,15 @@ class AuthRepository {
 
   FirebaseAuth get _firebaseAuth =>
       _firebaseAuthInstance ??= FirebaseAuth.instance;
-  GoogleSignIn get _googleSignIn => _googleSignInInstance ??= GoogleSignIn();
+  GoogleSignIn get _googleSignIn =>
+      _googleSignInInstance ??= GoogleSignIn.instance;
+
+  Future<void> _ensureGoogleInitialized() async {
+    if (!_googleInitialized) {
+      await _googleSignIn.initialize();
+      _googleInitialized = true;
+    }
+  }
 
   Stream<User?> get authStateChanges => _firebaseAuth.authStateChanges();
 
@@ -21,18 +30,10 @@ class AuthRepository {
   Future<UserCredential> signInWithGoogle() async {
     AppLogger.info('Auth: Starting Google Sign-In');
     try {
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) {
-        throw FirebaseAuthException(
-          code: 'ERROR_ABORTED_BY_USER',
-          message: 'Sign in aborted by user',
-        );
-      }
-
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      await _ensureGoogleInitialized();
+      final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
       final AuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
@@ -51,14 +52,15 @@ class AuthRepository {
   Future<UserCredential?> signInSilently() async {
     AppLogger.info('Auth: Attempting Silent Sign-In');
     try {
-      final GoogleSignInAccount? googleUser = await _googleSignIn
-          .signInSilently();
+      await _ensureGoogleInitialized();
+      final future = _googleSignIn.attemptLightweightAuthentication();
+      final GoogleSignInAccount? googleUser = future != null
+          ? await future
+          : null;
       if (googleUser == null) return null;
 
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
       final AuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
@@ -76,6 +78,7 @@ class AuthRepository {
 
   Future<void> signOut() async {
     AppLogger.info('Auth: Signing out');
+    await _ensureGoogleInitialized();
     await Future.wait([_firebaseAuth.signOut(), _googleSignIn.signOut()]);
   }
 
@@ -83,18 +86,10 @@ class AuthRepository {
     final user = _firebaseAuth.currentUser;
     if (user == null) return;
 
-    final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-    if (googleUser == null) {
-      throw FirebaseAuthException(
-        code: 'ERROR_ABORTED_BY_USER',
-        message: 'Re-authentication aborted by user',
-      );
-    }
-
-    final GoogleSignInAuthentication googleAuth =
-        await googleUser.authentication;
+    await _ensureGoogleInitialized();
+    final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
+    final GoogleSignInAuthentication googleAuth = googleUser.authentication;
     final AuthCredential credential = GoogleAuthProvider.credential(
-      accessToken: googleAuth.accessToken,
       idToken: googleAuth.idToken,
     );
 
@@ -106,12 +101,13 @@ class AuthRepository {
     if (user != null) {
       try {
         await user.delete();
+        await _ensureGoogleInitialized();
         await _googleSignIn.signOut();
       } on FirebaseAuthException catch (e) {
         if (e.code == 'requires-recent-login') {
-          // Re-authenticate and try again
           await reauthenticate();
           await user.delete();
+          await _ensureGoogleInitialized();
           await _googleSignIn.signOut();
         } else {
           rethrow;

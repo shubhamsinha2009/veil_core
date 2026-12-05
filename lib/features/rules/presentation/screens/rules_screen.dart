@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/colors.dart';
 import '../../../../core/constants/dimens.dart';
 import '../../../../shared/components/primary_button.dart';

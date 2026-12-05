@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Responsive {
   // Design reference dimensions (e.g. iPhone X/11 Pro)

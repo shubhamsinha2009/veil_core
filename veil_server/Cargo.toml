@@ -1,0 +1,26 @@
+[package]
+name = "veil_server"
+version = "1.0.6"
+edition = "2024"
+rust-version = "1.100.1"
+description = "Rust multiplayer backend for Veil (Bluff)"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws", "multipart"] }
+chrono = { version = "0.4", features = ["serde"] }
+futures-util = "0.3"
+jsonwebtoken = "9"
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono", "migrate"] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "limit", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio-tungstenite = "0.29"

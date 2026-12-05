@@ -84,6 +84,7 @@ class NotificationService {
     }
 
     // 6. Get Token
+    // ignore: deprecated_member_use
     final token = await _fcm.getToken();
     AppLogger.info("FCM Token: $token");
     if (token != null) {

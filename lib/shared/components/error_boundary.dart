@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:veil_core/shared/components/app_error_widget.dart';
 
 /// A widget that catches Flutter errors in its child sub-tree

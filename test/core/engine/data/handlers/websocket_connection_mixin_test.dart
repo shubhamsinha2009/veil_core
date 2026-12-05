@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -21,14 +22,27 @@ class MockWebSocketChannel extends Mock implements WebSocketChannel {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late MockAuthRepository mockAuthRepository;
-  late MockAudioService mockAudioService;
-  late MockUser mockUser;
+  final mockAuthRepository = MockAuthRepository();
+  final mockAudioService = MockAudioService();
+  final mockUser = MockUser();
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+          (call) async => ['wifi'],
+        );
+
+    try {
+      sl.authRepository = mockAuthRepository;
+      sl.audioService = mockAudioService;
+    } catch (_) {}
+  });
 
   setUp(() {
-    mockAuthRepository = MockAuthRepository();
-    mockAudioService = MockAudioService();
-    mockUser = MockUser();
+    reset(mockAuthRepository);
+    reset(mockAudioService);
+    reset(mockUser);
 
     // Mock User
     when(() => mockUser.uid).thenReturn('test-user-id');
@@ -44,14 +58,6 @@ void main() {
     when(() => mockAudioService.playBgm(any())).thenAnswer((_) async {});
     when(() => mockAudioService.stopBgm()).thenAnswer((_) async {});
     when(() => mockAudioService.playSfx(any())).thenAnswer((_) async {});
-
-    // Inject mocks into ServiceLocator
-    try {
-      sl.authRepository = mockAuthRepository;
-      sl.audioService = mockAudioService;
-    } catch (_) {
-      // Already initialized
-    }
   });
 
   group('WebSocket Connection Tests', () {

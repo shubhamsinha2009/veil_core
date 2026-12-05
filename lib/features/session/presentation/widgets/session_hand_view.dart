@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../bloc/session_bloc.dart';
@@ -92,6 +92,7 @@ class SessionHandView extends StatelessWidget {
             buildDefaultDragHandles: true,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             itemCount: rowItems.length,
+            // ignore: deprecated_member_use
             onReorder: (oldIndex, newIndex) {
               final unitToMove = rowItems[oldIndex];
               final absoluteOldIndex = fullHand.indexWhere(

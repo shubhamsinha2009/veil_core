@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SessionBackground extends StatelessWidget {
   const SessionBackground({super.key});

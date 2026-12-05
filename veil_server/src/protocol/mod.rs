@@ -1,0 +1,242 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub mod msg_type {
+    // Client -> Server
+    pub const AUTH: &str = "AUTH";
+    pub const PLAY_CARDS: &str = "PLAY_CARDS";
+    pub const PASS: &str = "PASS";
+    pub const CHALLENGE: &str = "CHALLENGE";
+    pub const START_GAME: &str = "START_GAME";
+    pub const UPDATE_NAME: &str = "UPDATE_NAME";
+    pub const UPDATE_AVATAR: &str = "UPDATE_AVATAR";
+    pub const REFILL_COINS: &str = "REFILL_COINS";
+    pub const DELETE_ACCOUNT: &str = "DELETE_ACCOUNT";
+    pub const JOIN_ROOM: &str = "JOIN_ROOM";
+    pub const CANCEL_MATCHMAKING: &str = "CANCEL_MATCHMAKING";
+
+    // Private Room (Client -> Server)
+    pub const CREATE_PRIVATE_ROOM: &str = "CREATE_PRIVATE_ROOM";
+    pub const JOIN_PRIVATE_ROOM: &str = "JOIN_PRIVATE_ROOM";
+    pub const START_PRIVATE_GAME: &str = "START_PRIVATE_GAME";
+    pub const LEAVE_ROOM: &str = "LEAVE_ROOM";
+    pub const CLIENT_READY: &str = "CLIENT_READY";
+
+    // Server -> Client
+    pub const AUTH_OK: &str = "AUTH_OK";
+    pub const AUTH_FAIL: &str = "AUTH_FAIL";
+    pub const STATS_UPDATE: &str = "STATS_UPDATE";
+    pub const GAME_STATE: &str = "GAME_STATE";
+    pub const GAME_ACTION: &str = "GAME_ACTION";
+    pub const SYSTEM_ALERT: &str = "SYSTEM_ALERT";
+    pub const ERROR: &str = "ERROR";
+
+    // Private Room (Server -> Client)
+    pub const ROOM_CREATED: &str = "ROOM_CREATED";
+    pub const ROOM_JOINED: &str = "ROOM_JOINED";
+    pub const ROOM_UPDATE: &str = "ROOM_UPDATE";
+
+    // Leaderboard
+    pub const LEADERBOARD_GET: &str = "LEADERBOARD_GET";
+    pub const LEADERBOARD_DATA: &str = "LEADERBOARD_DATA";
+
+    // Social / Friends
+    pub const FRIEND_REQUEST: &str = "FRIEND_REQUEST";
+    pub const FRIEND_ACCEPT: &str = "FRIEND_ACCEPT";
+    pub const FRIEND_REMOVE: &str = "FRIEND_REMOVE";
+    pub const FRIEND_LIST: &str = "FRIEND_LIST";
+
+    // Voice
+    pub const VOICE_RAISE_HAND: &str = "VOICE_RAISE_HAND";
+    pub const VOICE_STATE: &str = "VOICE_STATE";
+    pub const VOICE_SDP: &str = "VOICE_SDP";
+    pub const VOICE_ICE: &str = "VOICE_ICE";
+
+    // Daily Challenges
+    pub const CHALLENGES_GET: &str = "CHALLENGES_GET";
+    pub const CHALLENGES_DATA: &str = "CHALLENGES_DATA";
+    pub const CHALLENGE_CLAIM: &str = "CHALLENGE_CLAIM";
+    pub const CHALLENGE_CLAIM_OK: &str = "CHALLENGE_CLAIM_OK";
+
+    // Social / Chat / Misc
+    pub const CHAT: &str = "CHAT";
+    pub const EMOJI: &str = "EMOJI";
+    pub const TYPING: &str = "TYPING";
+    pub const UPDATE_FCM: &str = "UPDATE_FCM";
+    pub const PING: &str = "PING";
+    pub const PONG: &str = "PONG";
+
+    // Match History
+    pub const MATCH_HISTORY_GET: &str = "MATCH_HISTORY_GET";
+    pub const MATCH_HISTORY_DATA: &str = "MATCH_HISTORY_DATA";
+}
+
+pub mod err_code {
+    pub const AUTH_FAILED: &str = "AUTH_FAILED";
+    pub const AUTH_TIMEOUT: &str = "AUTH_TIMEOUT";
+    pub const GAME_ERROR: &str = "GAME_ERROR";
+    pub const INVALID_MSG: &str = "INVALID_MESSAGE";
+    pub const RATE_LIMITED: &str = "RATE_LIMITED";
+    pub const REFILL_DENIED: &str = "REFILL_DENIED";
+    pub const DELETE_FAILED: &str = "DELETE_FAILED";
+    pub const ROOM_NOT_FOUND: &str = "ROOM_NOT_FOUND";
+    pub const ACCESS_DENIED: &str = "ACCESS_DENIED";
+    pub const USER_BANNED: &str = "USER_BANNED";
+    pub const ACCOUNT_DELETED: &str = "ACCOUNT_DELETED";
+    pub const NO_ROOM: &str = "NO_ROOM";
+    pub const ALREADY_IN_ROOM: &str = "ALREADY_IN_ROOM";
+    pub const INVALID_PASS: &str = "INVALID_PASSWORD";
+    pub const ROOM_FULL: &str = "ROOM_FULL";
+    pub const FEATURE_OFF: &str = "FEATURE_DISABLED";
+    pub const CHALLENGE_ERR: &str = "CHALLENGE_ERROR";
+    pub const CLAIM_ERR: &str = "CLAIM_ERROR";
+    pub const LOW_BALANCE: &str = "INSUFFICIENT_FUNDS";
+    pub const KICKED: &str = "KICKED";
+    pub const ROOM_CLOSED: &str = "ROOM_CLOSED";
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct BaseMessage {
+    #[serde(rename = "type")]
+    pub msg_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AuthMessage {
+    pub token: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub avatar_url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateNameMessage {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateAvatarMessage {
+    pub avatar_url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayCardsMessage {
+    pub card_ids: Vec<String>,
+    pub declared_rank: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChatMessage {
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmojiMessage {
+    pub emoji_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypingMessage {
+    pub is_typing: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePrivateRoomMessage {
+    pub room_name: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default = "default_max_players")]
+    pub max_players: usize,
+    #[serde(default)]
+    pub boot_amount: f64,
+    #[serde(default)]
+    pub voice_chat: bool,
+    #[serde(default)]
+    pub spectator_mode: bool,
+}
+
+fn default_max_players() -> usize {
+    5
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinPrivateRoomMessage {
+    pub room_code: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub is_spectator: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ErrorPayload {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserStatsDto {
+    pub user_id: String,
+    pub name: String,
+    pub avatar_url: String,
+    pub rank: String,
+    pub coins: i64,
+    pub games_played: i64,
+    pub wins: i64,
+    pub losses: i64,
+}
+
+pub fn envelope<T: Serialize>(msg_type: &str, payload: T) -> String {
+    serde_json::json!({
+        "type": msg_type,
+        "data": payload,
+    })
+    .to_string()
+}
+
+pub fn envelope_empty(msg_type: &str) -> String {
+    serde_json::json!({
+        "type": msg_type,
+    })
+    .to_string()
+}
+
+pub fn error_envelope(code: &str, message: &str) -> String {
+    envelope(
+        msg_type::ERROR,
+        ErrorPayload {
+            code: code.to_string(),
+            message: message.to_string(),
+        },
+    )
+}
+
+pub fn is_valid_game_message_type(msg_type: &str) -> bool {
+    matches!(
+        msg_type,
+        msg_type::PLAY_CARDS
+            | msg_type::PASS
+            | msg_type::CHALLENGE
+            | msg_type::VOICE_RAISE_HAND
+            | msg_type::VOICE_SDP
+            | msg_type::VOICE_ICE
+            | msg_type::START_GAME
+            | msg_type::START_PRIVATE_GAME
+            | msg_type::CHAT
+            | msg_type::EMOJI
+            | msg_type::TYPING
+            | msg_type::LEAVE_ROOM
+            | msg_type::CLIENT_READY
+    )
+}
