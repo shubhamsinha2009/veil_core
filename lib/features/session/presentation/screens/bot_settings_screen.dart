@@ -5,6 +5,8 @@ import '../../../../core/utils/responsive.dart';
 import '../../../../shared/components/primary_button.dart';
 import '../../../../shared/components/glass_container.dart';
 import '../../../../core/di/service_locator.dart' as di;
+import '../../../../core/config/app_config.dart';
+import '../../../../core/engine/domain/models/session_enums.dart';
 
 class BotSettingsScreen extends StatefulWidget {
   const BotSettingsScreen({super.key});
@@ -16,6 +18,44 @@ class BotSettingsScreen extends StatefulWidget {
 class _BotSettingsScreenState extends State<BotSettingsScreen> {
   double _playerCount = 5;
   double _botThinkingTime = 10;
+  bool _isStarting = false;
+
+  Future<void> _startServerBotMatch() async {
+    if (_isStarting) return;
+    setState(() => _isStarting = true);
+    try {
+      final handler = di.sl.webSocketSessionHandler;
+      if (handler.connectionStatus != ConnectionStatus.connected) {
+        final user = di.sl.authRepository.currentUser;
+        final token = user != null
+            ? await user.getIdToken()
+            : 'mock_token_${DateTime.now().millisecondsSinceEpoch}';
+        await handler.connect(
+          AppConfig.instance.serverUrl,
+          token ?? '',
+          displayName: user?.displayName,
+        );
+      }
+
+      await handler.startBotMatch(
+        playerCount: _playerCount.toInt(),
+        thinkingTimeS: _botThinkingTime.toInt(),
+      );
+
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(
+        context,
+        '/session',
+        arguments: {'useWebSocket': true},
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isStarting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to start bot match: $e')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,21 +148,9 @@ class _BotSettingsScreenState extends State<BotSettingsScreen> {
               SizedBox(
                 width: double.infinity,
                 child: PrimaryButton(
-                  label: 'START BATTLE',
+                  label: _isStarting ? 'CONNECTING...' : 'START BATTLE',
                   icon: Icons.play_arrow,
-                  onPressed: () {
-                    final playerCount = _playerCount.toInt();
-                    final thinkingTime = _botThinkingTime.toInt();
-
-                    // Start Game directly via Handler (Singleton)
-                    di.sl.gameSessionHandler.startGame(
-                      playerCount: playerCount,
-                      thinkingTimeS: thinkingTime,
-                    );
-
-                    // Navigate to session
-                    Navigator.pushReplacementNamed(context, '/session');
-                  },
+                  onPressed: _isStarting ? null : _startServerBotMatch,
                 ),
               ),
             ],

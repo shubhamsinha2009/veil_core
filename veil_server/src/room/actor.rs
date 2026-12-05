@@ -494,15 +494,22 @@ impl RoomActor {
             )
             && self.session.game.turn_start_time > 0
         {
+            let turn_timeout = self
+                .session
+                .settings
+                .turn_timeout_secs
+                .unwrap_or(self.config.turn_timeout_secs);
             let elapsed = Utc::now().timestamp() - self.session.game.turn_start_time;
-            if elapsed > self.config.turn_timeout_secs && self.session.game.handle_turn_timeout() {
+            if elapsed > turn_timeout && self.session.game.handle_turn_timeout() {
                 self.broadcast_state();
                 self.maybe_record_finished_match().await;
             }
         }
 
         // 5. Optional bot turn execution
-        if self.tick_count == 0 && self.config.enable_bot_players {
+        if self.tick_count == 0
+            && (self.config.enable_bot_players || self.session.settings.is_bot_match)
+        {
             self.maybe_execute_bot_turn().await;
         }
 
@@ -572,7 +579,9 @@ impl RoomActor {
     }
 
     fn handle_bot_backfill(&mut self) {
-        if !self.config.enable_bot_players || self.session.game.phase != Phase::Lobby {
+        if (!self.config.enable_bot_players && !self.session.settings.is_bot_match)
+            || self.session.game.phase != Phase::Lobby
+        {
             return;
         }
         let mut idx = 1;
@@ -636,6 +645,9 @@ impl RoomActor {
             return;
         }
         self.match_recorded = true;
+        if self.session.settings.is_bot_match {
+            return;
+        }
 
         let winner_id = self.session.game.winner_id.clone().unwrap_or_default();
         let boot = self.session.settings.boot_amount;

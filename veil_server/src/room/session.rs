@@ -18,11 +18,13 @@ pub struct RoomSettings {
     pub code: String,
     pub password: String,
     pub is_private: bool,
+    pub is_bot_match: bool,
     pub host_id: String,
     pub max_players: usize,
     pub boot_amount: i64,
     pub voice_chat: bool,
     pub spectator_mode: bool,
+    pub turn_timeout_secs: Option<i64>,
 }
 
 impl RoomSettings {
@@ -32,11 +34,29 @@ impl RoomSettings {
             code: String::new(),
             password: String::new(),
             is_private: false,
+            is_bot_match: false,
             host_id: String::new(),
             max_players: max_players.clamp(2, 10),
             boot_amount: boot_amount.max(0),
             voice_chat: false,
             spectator_mode: false,
+            turn_timeout_secs: None,
+        }
+    }
+
+    pub fn bot_match(host_id: String, max_players: usize, turn_timeout_secs: i64) -> Self {
+        Self {
+            name: "Bot Match".to_string(),
+            code: String::new(),
+            password: String::new(),
+            is_private: true,
+            is_bot_match: true,
+            host_id,
+            max_players: max_players.clamp(2, 10),
+            boot_amount: 0,
+            voice_chat: false,
+            spectator_mode: false,
+            turn_timeout_secs: Some(turn_timeout_secs.clamp(1, 60)),
         }
     }
 }

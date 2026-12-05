@@ -31,6 +31,7 @@ abstract class GameSessionHandler {
   Stream<Map<String, dynamic>> get chatStream;
 
   Future<void> startGame({int playerCount = 5, int thinkingTimeS = 10});
+  Future<void> startBotMatch({int playerCount = 5, int thinkingTimeS = 10});
 
   void playCards(List<String> unitIds, UnitRank declaredRank);
   void passTurn();

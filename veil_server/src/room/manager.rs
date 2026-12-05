@@ -21,8 +21,8 @@ use crate::{
     game::{NoopVoiceRelay, VoiceRelay, default_player_name},
     protocol::{
         AuthMessage, BaseMessage, CreatePrivateRoomMessage, JoinPrivateRoomMessage,
-        UpdateAvatarMessage, UpdateNameMessage, envelope, envelope_empty, err_code, error_envelope,
-        msg_type,
+        StartBotMatchMessage, UpdateAvatarMessage, UpdateNameMessage, envelope, envelope_empty,
+        err_code, error_envelope, msg_type,
     },
 };
 
@@ -426,6 +426,13 @@ impl Manager {
             msg_type::JOIN_ROOM => {
                 self.handle_join_public(client, &uid, current_room).await;
             }
+            msg_type::START_BOT_MATCH => {
+                let payload = base
+                    .data
+                    .and_then(|d| serde_json::from_value::<StartBotMatchMessage>(d).ok())
+                    .unwrap_or_default();
+                self.start_bot_match(client, &uid, payload).await;
+            }
             msg_type::CANCEL_MATCHMAKING => {
                 if let Some(room) = current_room {
                     let is_active_lobby = {
@@ -700,6 +707,53 @@ impl Manager {
         }
     }
 
+    async fn start_bot_match(&self, client: &ClientHandle, uid: &str, data: StartBotMatchMessage) {
+        let prev_room = client.state.lock().await.current_room.clone();
+        if let Some(prev) = prev_room {
+            prev.disconnect(uid.to_string(), client.conn_id).await;
+            client.state.lock().await.current_room = None;
+            self.player_rooms.write().await.remove(uid);
+        }
+
+        let max_players = data.player_count.clamp(2, 10);
+        let thinking_time_s = data.thinking_time_s.clamp(1, 60);
+        let code = self.generate_room_code().await;
+        let room_id = format!("bot_{code}_{}", Utc::now().timestamp());
+        let mut settings = RoomSettings::bot_match(uid.to_string(), max_players, thinking_time_s);
+        settings.code = code.clone();
+
+        let room = spawn_room(
+            room_id,
+            settings,
+            self.config.clone(),
+            self.db.clone(),
+            self.voice_relay.clone(),
+            self.room_stop_tx.clone(),
+            self.expired_tx.clone(),
+        );
+        self.rooms.write().await.insert(code, room.clone());
+
+        let rc = {
+            let mut st = client.state.lock().await;
+            st.current_room = Some(room.clone());
+            st.is_spectator = false;
+            RoomClient {
+                conn_id: client.conn_id,
+                user_id: uid.to_string(),
+                name: default_player_name(uid, &st.name),
+                avatar_url: st.avatar_url.clone(),
+                is_spectator: false,
+                tx: client.tx.clone(),
+            }
+        };
+        self.player_rooms
+            .write()
+            .await
+            .insert(uid.to_string(), room.clone());
+        let _ = room.join(rc).await;
+        let _ = room.tx.send(RoomCommand::FillBotsAndStart).await;
+    }
+
     async fn create_private_room(
         &self,
         client: &ClientHandle,
@@ -748,11 +802,13 @@ impl Manager {
             code: code.clone(),
             password: data.password,
             is_private: true,
+            is_bot_match: false,
             host_id: uid.to_string(),
             max_players,
             boot_amount: boot,
             voice_chat: data.voice_chat,
             spectator_mode: data.spectator_mode,
+            turn_timeout_secs: None,
         };
 
         let room = spawn_room(
