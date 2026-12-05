@@ -1,4 +1,5 @@
 import '../../../../utils/app_logger.dart';
+import '../../../domain/models/session_state.dart';
 import 'websocket_handler_base.dart';
 
 /// Mixin that handles room and matchmaking operations for WebSocket handler.
@@ -58,6 +59,22 @@ mixin WebSocketRoomMixin on WebSocketHandlerBase {
       'type': 'LEAVE_ROOM',
       'data': {'roomCode': roomCode},
     });
+    lastMove = null;
+    lastRankClaimed = null;
+    lastCountClaimed = 0;
+    isRevealingBluff = false;
+    isBluffSuccessful = null;
+    activeEventActorId = null;
+    lastProcessedEventId = null;
+    lastBluffWinnerId = null;
+    lastBluffLoserId = null;
+    gameLog.clear();
+    pNames.clear();
+    typingStatus.clear();
+    currentSessionState = SessionState.initial();
+    if (!stateStreamController.isClosed) {
+      stateStreamController.add(currentSessionState);
+    }
   }
 
   // -- Public Matchmaking Methods --

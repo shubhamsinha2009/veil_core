@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -20,12 +21,16 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
   static const int _maxReconnectAttempts = 5;
   static const Duration _baseReconnectDelay = Duration(seconds: 2);
   static const Duration _authTimeout = Duration(seconds: 10);
+  static const Duration _connectTimeout = Duration(seconds: 20);
   static const Duration _heartbeatInterval = Duration(seconds: 10);
-  static const Duration _watchdogTimeout = Duration(seconds: 12);
+  static const Duration _watchdogTimeout = Duration(seconds: 28);
   static const Duration _tokenRefreshCooldown = Duration(seconds: 30);
 
   DateTime? _lastTokenRefreshTime;
   String? _cachedToken;
+  String? _lastToken;
+  String? _lastDisplayName;
+  Timer? _connectTimeoutTimer;
 
   /// Connect to WebSocket server
   Future<void> connect(
@@ -34,6 +39,8 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
     String? displayName,
   }) async {
     lastUrl = serverUrl;
+    _lastToken = firebaseToken;
+    _lastDisplayName = displayName;
 
     if (connectionStatus == ConnectionStatus.connected) return;
 
@@ -48,17 +55,36 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
     // Reset attempt counter for new explicit connection
     reconnectAttempts = 0;
 
-    connectionCompleter = Completer<void>();
+    final completer = Completer<void>();
+    connectionCompleter = completer;
+
+    _connectTimeoutTimer?.cancel();
+    _connectTimeoutTimer = Timer(_connectTimeout, () {
+      if (!completer.isCompleted) {
+        AppLogger.networkError('❌ WebSocket connect() timed out after 20s');
+        _cleanupConnectionState();
+        if (connectionStatus != ConnectionStatus.connected) {
+          updateConnectionStatus(ConnectionStatus.disconnected);
+        }
+        completer.completeError(
+          const NetworkFailure('Connection attempt timed out'),
+        );
+      }
+    });
+
     // Start attempt without awaiting it here, we await the completer instead
     attemptConnection(firebaseToken, displayName: displayName);
 
-    return connectionCompleter!.future;
+    return completer.future;
   }
 
   Future<void> attemptConnection(
     String firebaseToken, {
     String? displayName,
   }) async {
+    _lastToken = firebaseToken;
+    _lastDisplayName = displayName;
+
     // ✅ FIX: Connection mutex to prevent duplicate attempts
     if (isConnecting) {
       AppLogger.warning(
@@ -67,7 +93,12 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
       return;
     }
 
-    if (connectionStatus == ConnectionStatus.connected) return;
+    if (connectionStatus == ConnectionStatus.connected) {
+      if (connectionCompleter != null && !connectionCompleter!.isCompleted) {
+        connectionCompleter!.complete();
+      }
+      return;
+    }
 
     isConnecting = true; // Lock
     connectionId++; // Increment connection instance identity
@@ -164,11 +195,29 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
         'token': firebaseToken,
         'name': displayName ?? 'Player',
         'avatar_url': photoURL,
-        'platform': Platform.isAndroid ? 'android' : 'ios',
+        'platform': _getPlatformName(),
         'version': '1.0.0',
         'fcmToken': fcmToken,
       },
     }, force: true);
+  }
+
+  String _getPlatformName() {
+    if (kIsWeb) return 'web';
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'android';
+      case TargetPlatform.iOS:
+        return 'ios';
+      case TargetPlatform.macOS:
+        return 'macos';
+      case TargetPlatform.windows:
+        return 'windows';
+      case TargetPlatform.linux:
+        return 'linux';
+      case TargetPlatform.fuchsia:
+        return 'fuchsia';
+    }
   }
 
   // This needs to be overridden or implemented by the main class since it handles messages
@@ -201,6 +250,12 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
           if (user == null) {
             AppLogger.warning('❌ No user found for reconnection');
             updateConnectionStatus(ConnectionStatus.failed);
+            if (connectionCompleter != null &&
+                !connectionCompleter!.isCompleted) {
+              connectionCompleter!.completeError(
+                const AuthFailure('No authenticated user for reconnection'),
+              );
+            }
             return;
           }
 
@@ -215,17 +270,25 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
           } else {
             AppLogger.error('❌ Failed to refresh token');
             updateConnectionStatus(ConnectionStatus.failed);
+            if (connectionCompleter != null &&
+                !connectionCompleter!.isCompleted) {
+              connectionCompleter!.completeError(
+                const AuthFailure('Failed to refresh authentication token'),
+              );
+            }
           }
         } catch (e) {
           AppLogger.error('❌ Token refresh failed', exception: e);
           // Fall back to using the old token as a last resort
-          attemptConnection(firebaseToken, displayName: displayName);
+          await attemptConnection(firebaseToken, displayName: displayName);
         }
       });
 
       updateConnectionStatus(ConnectionStatus.reconnecting);
     } else {
       AppLogger.networkError('Max reconnection attempts reached');
+      _connectTimeoutTimer?.cancel();
+      _connectTimeoutTimer = null;
       updateConnectionStatus(ConnectionStatus.failed);
 
       // Final failure - complete the completer with error
@@ -260,8 +323,12 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
       if (!stateStreamController.isClosed) {
         stateStreamController.add(currentSessionState);
       }
-    } else if (status == ConnectionStatus.connected) {
-      // ✅ FIX: Ensure syncing flag is cleared when connected
+    } else if (status == ConnectionStatus.connected ||
+        status == ConnectionStatus.disconnected ||
+        status == ConnectionStatus.failed) {
+      _connectTimeoutTimer?.cancel();
+      _connectTimeoutTimer = null;
+      // ✅ FIX: Ensure syncing flag is cleared when no longer reconnecting
       if (currentSessionState.isSyncing) {
         currentSessionState = currentSessionState.copyWith(isSyncing: false);
         if (!stateStreamController.isClosed) {
@@ -332,13 +399,21 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
         queueMessage(message);
       }
 
-      // Channel is likely closed, trigger reconnection
+      // Channel is likely closed, clean up and schedule reconnection
       heartbeatTimer?.cancel();
       heartbeatTimer = null;
+      subscription?.cancel();
+      subscription = null;
+      try {
+        channel?.sink.close();
+      } catch (_) {}
+      channel = null;
 
-      // Update status to trigger reconnection attempt
-      if (connectionStatus == ConnectionStatus.connected) {
-        updateConnectionStatus(ConnectionStatus.disconnected);
+      if (connectionStatus != ConnectionStatus.disconnected) {
+        handleConnectionFailure(
+          _lastToken ?? '',
+          displayName: _lastDisplayName,
+        );
       }
     }
   }
@@ -397,6 +472,21 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
           );
         } catch (e) {
           AppLogger.networkError('⚠️ Heartbeat send failed', exception: e);
+          timer.cancel();
+          heartbeatTimer = null;
+          subscription?.cancel();
+          subscription = null;
+          try {
+            channel?.sink.close();
+          } catch (_) {}
+          channel = null;
+          if (connectionStatus != ConnectionStatus.disconnected) {
+            handleConnectionFailure(
+              _lastToken ?? '',
+              displayName: _lastDisplayName,
+            );
+          }
+          return;
         }
       }
 
@@ -407,7 +497,7 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
       var currentTimeout = _watchdogTimeout;
       if (connectionStatus == ConnectionStatus.reconnecting) {
         currentTimeout = const Duration(
-          seconds: 20,
+          seconds: 35,
         ); // Give more time during reconnect
       }
 
@@ -421,12 +511,17 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
 
         // Only trigger failure if we aren't already failed/disconnected
         if (connectionStatus != ConnectionStatus.disconnected) {
-          updateConnectionStatus(ConnectionStatus.reconnecting);
+          subscription?.cancel();
+          subscription = null;
           // ✅ FIX: Use 1001 (Going Away) instead of reserved 1006
           try {
             channel?.sink.close(1001, 'Watchdog timeout');
           } catch (_) {}
           channel = null;
+          handleConnectionFailure(
+            _lastToken ?? '',
+            displayName: _lastDisplayName,
+          );
         }
       }
     });
@@ -569,7 +664,19 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
       AppLogger.info('⚠️ Already connected, skipping force reconnect');
       return;
     }
+    reconnectAttempts = 0;
+    _cleanupConnectionState();
     return attemptAutoReconnect(force: true);
+  }
+
+  /// Cancel auxiliary connection timers during handler disposal
+  void cancelConnectionTimers() {
+    _connectTimeoutTimer?.cancel();
+    _connectTimeoutTimer = null;
+    _connectivityDebounceTimer?.cancel();
+    _connectivityDebounceTimer = null;
+    _reconnectScheduleTimer?.cancel();
+    _reconnectScheduleTimer = null;
   }
 
   bool _isAutoReconnecting = false;
@@ -614,7 +721,16 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
         // ✅ FIX: Don't await the full connection here, just ensure it's started.
         // This allows the _isAutoReconnecting lock to be released sooner and
         // allows subsequent triggers (like network switches) to be processed.
-        unawaited(connect(lastUrl!, token, displayName: displayName));
+        unawaited(
+          connect(lastUrl!, token, displayName: displayName).catchError((
+            Object e,
+          ) {
+            AppLogger.networkError(
+              '❌ Auto-reconnect connect failed',
+              exception: e,
+            );
+          }),
+        );
       }
     } catch (e) {
       AppLogger.error('❌ Auto-reconnect failed', exception: e);

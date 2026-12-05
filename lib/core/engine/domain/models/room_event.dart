@@ -24,12 +24,13 @@ class RoomCreated extends RoomEvent {
   });
 
   factory RoomCreated.fromJson(Map<String, dynamic> json) {
+    final roomCode = json['roomCode'] as String? ?? '';
     return RoomCreated(
-      roomCode: json['roomCode'] as String,
-      roomId: json['roomId'] as String,
-      roomName: json['roomName'] as String,
-      hostId: json['hostId'] as String,
-      createdAt: json['createdAt'] as int?,
+      roomCode: roomCode,
+      roomId: json['roomId'] as String? ?? roomCode,
+      roomName: json['roomName'] as String? ?? '',
+      hostId: json['hostId'] as String? ?? '',
+      createdAt: (json['createdAt'] as num?)?.toInt(),
     );
   }
 
@@ -52,10 +53,10 @@ class RoomJoined extends RoomEvent {
 
   factory RoomJoined.fromJson(Map<String, dynamic> json) {
     return RoomJoined(
-      roomCode: json['roomCode'] as String,
-      roomName: json['roomName'] as String,
-      hostId: json['hostId'] as String,
-      createdAt: json['createdAt'] as int?,
+      roomCode: json['roomCode'] as String? ?? '',
+      roomName: json['roomName'] as String? ?? '',
+      hostId: json['hostId'] as String? ?? '',
+      createdAt: (json['createdAt'] as num?)?.toInt(),
     );
   }
 
@@ -93,28 +94,36 @@ class RoomUpdated extends RoomEvent {
     final participantsList = json['participants'] as List<dynamic>? ?? [];
     final participants = participantsList.map((p) {
       final pMap = p as Map<String, dynamic>;
-      final pId = pMap['id'] as String;
-      final isMe = currentUserId != null && pId == currentUserId;
+      final rawId = pMap['id'] as String?;
+      final sessionId = pMap['sessionId'] as String? ?? '';
+      final pId = rawId ?? sessionId;
+      final isMe =
+          (rawId != null && currentUserId != null && rawId == currentUserId) ||
+          rawId == 'me' ||
+          (currentUserId != null && pId == currentUserId);
       return Participant(
         id: isMe ? 'me' : pId,
-        name: pMap['name'] as String,
+        sessionId: sessionId,
+        name: pMap['name'] as String? ?? 'Player',
         avatarUrl: pMap['avatarUrl'] as String?,
-        unitCount: pMap['cardCount'] as int? ?? 0,
+        rank: pMap['rank'] as String?,
+        unitCount: (pMap['cardCount'] as num?)?.toInt() ?? 0,
         isMe: isMe,
         isActive: pMap['isActive'] as bool? ?? false,
+        isDisconnected: pMap['isDisconnected'] as bool? ?? false,
       );
     }).toList();
 
     return RoomUpdated(
-      roomCode: json['roomCode'] as String,
+      roomCode: json['roomCode'] as String? ?? '',
       roomName: json['roomName'] as String?,
-      hostId: json['hostId'] as String,
+      hostId: json['hostId'] as String? ?? '',
       participants: participants,
-      playerCount: json['playerCount'] as int,
-      maxPlayers: json['maxPlayers'] as int,
-      bootAmount: (json['bootAmount'] as num).toDouble(),
+      playerCount: (json['playerCount'] as num?)?.toInt() ?? participants.length,
+      maxPlayers: (json['maxPlayers'] as num?)?.toInt() ?? 5,
+      bootAmount: (json['bootAmount'] as num?)?.toDouble() ?? 0.0,
       isGameStarted: json['isGameStarted'] as bool? ?? false,
-      createdAt: json['createdAt'] as int?,
+      createdAt: (json['createdAt'] as num?)?.toInt(),
     );
   }
 
@@ -128,6 +137,7 @@ class RoomUpdated extends RoomEvent {
     maxPlayers,
     bootAmount,
     isGameStarted,
+    createdAt,
   ];
 }
 

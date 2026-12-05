@@ -99,4 +99,14 @@ mixin WebSocketHandlerBase {
   set lastBluffLoserId(String? value);
   Map<String, String> get pNames;
   Map<String, bool> get typingStatus;
+  Set<String> get blockedUserIds;
+
+  UserStats? get lastStats;
+  set lastStats(UserStats? value);
+  List<FriendRecord> get currentFriends;
+  set currentFriends(List<FriendRecord> value);
+
+  void receiveVoiceState(Map<String, dynamic> data);
+  void handleVoiceSdp(Map<String, dynamic> data);
+  void handleVoiceIce(Map<String, dynamic> data);
 }

@@ -30,9 +30,40 @@ mixin WebSocketSocialMixin on WebSocketHandlerBase {
     sendMessage({'type': 'FRIEND_ACCEPT', 'data': friendId});
   }
 
+  /// Decline a pending friend request
+  void declineFriend(String friendId) {
+    sendMessage({'type': 'FRIEND_DECLINE', 'data': friendId});
+  }
+
   /// Remove a friend from friends list
   void removeFriend(String friendId) {
     sendMessage({'type': 'FRIEND_REMOVE', 'data': friendId});
+  }
+
+  /// Report a user for abusive behavior
+  void reportUser(String targetId, {String? reason, String? roomId}) {
+    sendMessage({
+      'type': 'REPORT_USER',
+      'data': {
+        'targetId': targetId,
+        if (reason != null && reason.isNotEmpty) 'reason': reason,
+        if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
+      },
+    });
+  }
+
+  /// Block a user locally and on the server
+  void blockUser(String targetId) {
+    blockedUserIds.add(targetId);
+    sendMessage({
+      'type': 'BLOCK_USER',
+      'data': {'targetId': targetId},
+    });
+  }
+
+  /// Unblock a user locally
+  void unblockUser(String targetId) {
+    blockedUserIds.remove(targetId);
   }
 
   /// Request to delete user account

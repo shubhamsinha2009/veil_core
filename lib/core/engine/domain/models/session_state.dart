@@ -100,6 +100,7 @@ class SessionState extends Equatable {
     int? createdAt,
     bool clearTimer = false,
     bool clearError = false,
+    bool clearCurrentRank = false,
   }) {
     return SessionState(
       roomId: roomId ?? this.roomId,
@@ -111,7 +112,7 @@ class SessionState extends Equatable {
       lastActionText: lastActionText ?? this.lastActionText,
       winnerId: winnerId ?? this.winnerId,
       turnTimerS: clearTimer ? null : (turnTimerS ?? this.turnTimerS),
-      currentRank: currentRank ?? this.currentRank,
+      currentRank: clearCurrentRank ? null : (currentRank ?? this.currentRank),
       startTime: startTime ?? this.startTime,
       turnStartTime: turnStartTime ?? this.turnStartTime,
       isSpectator: isSpectator ?? this.isSpectator,
