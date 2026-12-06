@@ -75,7 +75,7 @@ void main() {
 
       expect(find.textContaining('Failed to load profile'), findsOneWidget);
 
-      await tester.tap(find.text('RETRY'));
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
       expect(find.text('Arthur'), findsOneWidget);

@@ -172,6 +172,18 @@ void main() {
       sl.navigationService = mockNavigationService;
     } catch (_) {}
     sl.webSocketSessionHandler = mockWsHandler;
+
+    mockSettings = MockNotificationSettings();
+    when(
+      () => mockSettings.authorizationStatus,
+    ).thenReturn(AuthorizationStatus.authorized);
+
+    fakeMessagingPlatform = FakeFirebaseMessagingPlatform(
+      permissionSettings: mockSettings,
+      initialMessage: null,
+      tokenToReturn: 'fcm-token-abc',
+    );
+    FirebaseMessagingPlatform.instance = fakeMessagingPlatform;
   });
 
   setUp(() {
@@ -186,12 +198,11 @@ void main() {
       () => mockSettings.authorizationStatus,
     ).thenReturn(AuthorizationStatus.authorized);
 
-    fakeMessagingPlatform = FakeFirebaseMessagingPlatform(
-      permissionSettings: mockSettings,
-      initialMessage: null,
-      tokenToReturn: 'fcm-token-abc',
-    );
-    FirebaseMessagingPlatform.instance = fakeMessagingPlatform;
+    fakeMessagingPlatform.permissionSettings = mockSettings;
+    fakeMessagingPlatform.initialMessage = null;
+    fakeMessagingPlatform.tokenToReturn = 'fcm-token-abc';
+    fakeMessagingPlatform.requestPermissionCalls = 0;
+    fakeMessagingPlatform.getTokenCalls = 0;
 
     when(() => mockWsHandler.setFcmToken(any())).thenReturn(null);
     when(

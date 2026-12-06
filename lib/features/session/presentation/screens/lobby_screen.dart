@@ -106,13 +106,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              state.engineState.roomCode ?? roomId,
-                              style: TextStyle(
-                                color: AppColors.primary,
-                                fontSize: Responsive.sp(36),
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 4,
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  state.engineState.roomCode ?? roomId,
+                                  style: TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: Responsive.sp(36),
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 4,
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 16),

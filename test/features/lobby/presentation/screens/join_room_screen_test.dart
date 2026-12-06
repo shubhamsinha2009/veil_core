@@ -83,6 +83,7 @@ void main() {
           () => UiTestHarness.webSocketSessionHandler.connect(
             AppConfig.instance.serverUrl,
             'guest-token',
+            displayName: any(named: 'displayName'),
           ),
         ).called(1);
         verify(

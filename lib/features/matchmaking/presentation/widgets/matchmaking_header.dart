@@ -27,29 +27,31 @@ class MatchmakingHeader extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Finding a Match',
-                  style: GoogleFonts.inter(
-                    color: palette.textSecondary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Finding a Match',
+                    style: GoogleFonts.inter(
+                      color: palette.textSecondary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Starting in: $secondsRemaining seconds',
-                  style: GoogleFonts.cinzel(
-                    color: secondsRemaining <= 10
-                        ? palette.danger
-                        : palette.primary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: 4),
+                  Text(
+                    'Starting in: $secondsRemaining seconds',
+                    style: GoogleFonts.cinzel(
+                      color: secondsRemaining <= 10
+                          ? palette.danger
+                          : palette.primary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             IconButton(
               icon: Icon(Icons.close, color: palette.textTertiary),

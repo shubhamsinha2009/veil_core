@@ -118,7 +118,17 @@ void main() {
           pNames: const {'uid-me': 'You', 'p2': 'Alex', 'p3': 'Sam'},
           typingStatus: const {'p2': true, 'p3': true},
         );
-        await tester.pumpWidget(buildSubject(multiState));
+        final multiBloc = MockSessionBloc();
+        addTearDown(multiBloc.close);
+        when(() => multiBloc.state).thenReturn(multiState);
+        await tester.pumpWidget(
+          wrapSessionTestApp(
+            sessionBloc: multiBloc,
+            child: Scaffold(
+              body: Center(child: ChatWidget(onClose: () {})),
+            ),
+          ),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
 

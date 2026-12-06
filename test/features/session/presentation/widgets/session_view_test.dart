@@ -153,6 +153,8 @@ void main() {
             state: state,
             routes: {
               '/home': (_) => const Scaffold(body: Text('Home Route')),
+              '/bot_settings': (_) =>
+                  const Scaffold(body: Text('Bot Settings Route')),
               '/matchmaking': (_) =>
                   const Scaffold(body: Text('Matchmaking Route')),
             },
@@ -213,21 +215,34 @@ void main() {
 
         await tester.tap(
           find.descendant(
-            of: find.byType(ChatWidget),
-            matching: find.byIcon(Icons.close),
-          ),
-        );
-        await tester.pump();
-        expect(chatVisible, isFalse);
-
-        await tester.tap(
-          find.descendant(
             of: find.byType(EmojiPicker),
             matching: find.byIcon(Icons.close),
           ),
         );
         await tester.pump();
         expect(emojiVisible, isFalse);
+
+        await tester.pumpWidget(
+          buildSubject(
+            state: state,
+            showChat: true,
+            showEmoji: false,
+            onToggleChat: () => chatToggled = true,
+            onToggleEmoji: () => emojiToggled = true,
+            onSetChatVisible: (v) => chatVisible = v,
+            onSetEmojiVisible: (v) => emojiVisible = v,
+          ),
+        );
+        await tester.pump();
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(ChatWidget),
+            matching: find.byIcon(Icons.close),
+          ),
+        );
+        await tester.pump();
+        expect(chatVisible, isFalse);
       },
     );
 

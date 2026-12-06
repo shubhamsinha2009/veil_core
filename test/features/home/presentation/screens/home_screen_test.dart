@@ -204,7 +204,7 @@ void main() {
             matching: find.byIcon(Icons.emoji_events_outlined),
           ),
         );
-        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pumpAndSettle();
 
         expect(find.byType(ComingSoonModal), findsOneWidget);
         expect(find.text('Global Rankings'), findsOneWidget);

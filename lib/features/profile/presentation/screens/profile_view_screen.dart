@@ -145,9 +145,11 @@ class ProfileViewScreen extends StatelessWidget {
             backgroundImage: profile.photoUrl != null
                 ? NetworkImage(profile.photoUrl!)
                 : null,
-            onBackgroundImageError: (exception, stackTrace) {
-              // Silently handle error
-            },
+            onBackgroundImageError: profile.photoUrl != null
+                ? (exception, stackTrace) {
+                    // Silently handle error
+                  }
+                : null,
             child: profile.photoUrl == null
                 ? Icon(Icons.person, size: 60, color: palette.primary)
                 : null,

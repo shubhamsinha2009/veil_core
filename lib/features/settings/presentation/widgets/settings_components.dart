@@ -21,7 +21,10 @@ class SettingsCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppDimens.radiusL),
         border: Border.all(color: palette.divider.withValues(alpha: 0.1)),
       ),
-      child: Column(children: children),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(children: children),
+      ),
     );
   }
 }

@@ -66,7 +66,11 @@ void main() {
         case 'addTrack':
           return <String, dynamic>{
             'senderId': 'sender-1',
-            'rtpParameters': <String, dynamic>{},
+            'rtpParameters': <String, dynamic>{
+              'encodings': <dynamic>[],
+              'codecs': <dynamic>[],
+              'headerExtensions': <dynamic>[],
+            },
             'track': <String, dynamic>{
               'id': 'track-1',
               'kind': 'audio',

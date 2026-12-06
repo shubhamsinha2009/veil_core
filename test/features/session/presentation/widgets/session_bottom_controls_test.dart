@@ -180,6 +180,9 @@ void main() {
     testWidgets(
       'enables BLUFF and PLAY N when round is set and it is my turn',
       (tester) async {
+        when(
+          () => testStorageService.getBool('pref_confirm_bluff'),
+        ).thenReturn(false);
         final state = makeSessionBlocState(
           activeParticipantId: 'me',
           selectedUnitIds: const ['u1', 'u2', 'u3'],

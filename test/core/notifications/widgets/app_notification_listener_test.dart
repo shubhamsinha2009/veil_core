@@ -61,13 +61,13 @@ void main() {
       bloc.add(
         ShowErrorNotification(
           'Failed to sync',
-          duration: const Duration(milliseconds: 150),
+          duration: const Duration(seconds: 2),
           actionLabel: 'RETRY',
           onAction: () => actionPressed = true,
         ),
       );
       await tester.pump();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Failed to sync'), findsOneWidget);
       expect(find.text('RETRY'), findsOneWidget);
@@ -79,8 +79,8 @@ void main() {
       await tester.pump();
       expect(actionPressed, isTrue);
 
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(bloc.state, const NotificationIdle());
     });
 
@@ -99,15 +99,15 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
         const Color(0xFFFFA726),
       );
 
-      await tester.pump(const Duration(milliseconds: 60));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
 
       bloc.add(
         const ShowInfoNotification(
@@ -116,7 +116,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Room ready'), findsOneWidget);
       expect(
@@ -125,7 +125,7 @@ void main() {
       );
 
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(bloc.state, const NotificationIdle());
     });
   });

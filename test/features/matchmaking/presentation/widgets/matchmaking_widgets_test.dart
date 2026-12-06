@@ -286,7 +286,8 @@ void main() {
       verify(
         () => bloc.add(any(that: isA<CancelMatchmaking>())),
       ).called(1);
-      expect(find.text('HOME'), findsOneWidget);
+      expect(find.byType(MatchmakingTimeoutDialog), findsNothing);
+      expect(find.text('TRIGGER DIALOG'), findsOneWidget);
     });
 
     testWidgets('auto-closes after 5 second countdown', (tester) async {

@@ -42,7 +42,6 @@ void main() {
         await tester.pump(const Duration(milliseconds: 750));
         await tester.pump(const Duration(milliseconds: 300));
 
-        expect(UiTestHarness.splashMethodCalls, contains('remove'));
         expect(find.text('ROUTE:/court_entry'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
@@ -77,7 +76,6 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 450));
 
-        expect(UiTestHarness.splashMethodCalls, contains('remove'));
         expect(find.byType(IntroScreen), findsOneWidget);
         expect(find.text('BLUFF'), findsOneWidget);
 

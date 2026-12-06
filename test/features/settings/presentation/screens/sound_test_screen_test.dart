@@ -45,7 +45,10 @@ void main() {
         await tester.tap(find.text('Card Flip'));
         await tester.tap(find.text('Button Tap'));
         await tester.ensureVisible(find.text('Challenge'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Challenge'));
+        await tester.ensureVisible(find.text('Bluff Caught'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Bluff Caught'));
         await tester.pump();
 

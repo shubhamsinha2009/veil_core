@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:veil_core/core/engine/domain/models/session_enums.dart';
 import 'package:veil_core/features/session/presentation/screens/bot_settings_screen.dart';
 
 import '../../../../helpers/session_ui_test_harness.dart';
@@ -41,18 +42,31 @@ void main() {
         expect(find.text('10s'), findsOneWidget);
 
         expect(find.text('Personalities in this Match'), findsOneWidget);
-        expect(find.text('Rahul (Conservative)'), findsOneWidget);
-        expect(find.text('Priya (Aggressive)'), findsOneWidget);
-        expect(find.text('Soniya (The Ghost)'), findsOneWidget);
-        expect(find.text('Amit (Balanced)'), findsOneWidget);
+        expect(find.text('Conservative'), findsOneWidget);
+        expect(find.text('Rahul'), findsOneWidget);
+        expect(find.text('Aggressive'), findsOneWidget);
+        expect(find.text('Priya'), findsOneWidget);
+        expect(find.text('The Ghost'), findsOneWidget);
+        expect(find.text('Soniya'), findsOneWidget);
+        expect(find.text('Balanced'), findsOneWidget);
+        expect(find.text('Amit'), findsOneWidget);
         expect(find.text('START BATTLE'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'adjusts sliders, calls startGame with selected settings, and navigates to /session',
+      'adjusts sliders, calls startBotMatch with selected settings, and navigates to /session',
       (tester) async {
         setPhoneViewport(tester);
+        when(
+          () => testWebSocketSessionHandler.connectionStatus,
+        ).thenReturn(ConnectionStatus.connected);
+        when(
+          () => testWebSocketSessionHandler.startBotMatch(
+            playerCount: any(named: 'playerCount'),
+            thinkingTimeS: any(named: 'thinkingTimeS'),
+          ),
+        ).thenAnswer((_) async {});
 
         await tester.pumpWidget(
           wrapSessionTestApp(
@@ -81,7 +95,7 @@ void main() {
         await tester.pumpAndSettle();
 
         verify(
-          () => testGameSessionHandler.startGame(
+          () => testWebSocketSessionHandler.startBotMatch(
             playerCount: 10,
             thinkingTimeS: 1,
           ),

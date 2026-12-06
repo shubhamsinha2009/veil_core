@@ -134,6 +134,7 @@ void main() {
             rank: 'Knight',
             lastSeen: DateTime(2025, 1, 1),
             isOnline: false,
+            isIncoming: true,
           ),
         ]);
         await tester.pump();
