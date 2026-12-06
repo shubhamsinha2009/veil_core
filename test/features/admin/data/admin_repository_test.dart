@@ -32,7 +32,9 @@ class MockFirebaseAuthPlatform extends Mock
     with MockPlatformInterfaceMixin
     implements FirebaseAuthPlatform {}
 
-class MockUserPlatform extends Mock implements UserPlatform {}
+class MockUserPlatform extends Mock
+    with MockPlatformInterfaceMixin
+    implements UserPlatform {}
 
 class FakeUserMetadata extends Fake implements UserMetadata {
   @override
