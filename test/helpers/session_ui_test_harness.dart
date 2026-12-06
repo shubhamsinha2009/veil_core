@@ -135,7 +135,7 @@ void resetSessionUiTestMocks() {
   when(() => testAuthRepository.currentUser).thenReturn(null);
   when(() => testStorageService.getBool(any())).thenReturn(null);
   when(() => testAudioService.playSfx(any())).thenAnswer((_) async {});
-  when(() => testAudioService.triggerHaptic(any())).thenReturn(null);
+  when(() => testAudioService.triggerHaptic(any())).thenAnswer((_) async {});
 
   when(
     () => testGameSessionHandler.startGame(
