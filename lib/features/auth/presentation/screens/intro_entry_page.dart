@@ -148,19 +148,25 @@ class _IntroEntryPageState extends State<IntroEntryPage>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () => context.read<AuthBloc>().add(
-                      GuestSignInRequested(),
-                    ),
-                    child: Text(
-                      'PLAY AS GUEST',
-                      style: GoogleFonts.inter(
-                        color: Colors.white60,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
+                  BlocBuilder<AuthBloc, AuthState>(
+                    builder: (context, state) {
+                      return TextButton(
+                        onPressed: state is AuthLoading
+                            ? null
+                            : () => context.read<AuthBloc>().add(
+                                GuestSignInRequested(),
+                              ),
+                        child: Text(
+                          'PLAY AS GUEST',
+                          style: GoogleFonts.inter(
+                            color: Colors.white60,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

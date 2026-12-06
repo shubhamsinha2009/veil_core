@@ -128,10 +128,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     LinkGoogleAccountRequested event,
     Emitter<AuthState> emit,
   ) async {
+    final previousUid = _authRepository.currentUser?.uid;
     emit(AuthLoading());
     try {
       final userCredential = await _authRepository.linkWithGoogle();
       if (userCredential.user != null) {
+        if (previousUid != null && previousUid != userCredential.user!.uid) {
+          await _sessionRepository.disconnect();
+        }
         await _userRepository.syncUser(userCredential.user!);
         emit(Authenticated(userCredential.user!));
       } else {
@@ -140,9 +144,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
             f.AuthFailure('Account linking failed. Please try again.'),
           ),
         );
+        final stillSignedIn = _authRepository.currentUser;
+        if (stillSignedIn != null) {
+          emit(Authenticated(stillSignedIn));
+        }
       }
     } catch (e) {
       emit(AuthFailure(f.UnknownFailure(ErrorMessages.getFromException(e))));
+      final stillSignedIn = _authRepository.currentUser;
+      if (stillSignedIn != null) {
+        emit(Authenticated(stillSignedIn));
+      }
     }
   }
 
