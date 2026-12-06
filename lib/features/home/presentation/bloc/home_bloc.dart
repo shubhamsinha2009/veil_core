@@ -8,7 +8,6 @@ import '../../../../core/services/audio/audio_service_interface.dart';
 import '../../../../core/services/services.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/constants/sound_assets.dart';
-import '../../../../core/engine/domain/models/session_enums.dart';
 import '../../../../core/engine/domain/models/session_state.dart';
 import '../../../auth/domain/models/user_stats.dart';
 import 'home_event.dart';
