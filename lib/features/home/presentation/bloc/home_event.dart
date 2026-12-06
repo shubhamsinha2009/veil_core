@@ -34,10 +34,6 @@ class HomeJoinRoomClicked extends HomeEvent {
   List<Object?> get props => [stats];
 }
 
-class HomeBotMatchClicked extends HomeEvent {}
-
-class HomeFriendsMatchClicked extends HomeEvent {}
-
 class HomeDailyChallengeClicked extends HomeEvent {}
 
 class HomeBottomNavTapped extends HomeEvent {

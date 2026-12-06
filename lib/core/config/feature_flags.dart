@@ -19,16 +19,6 @@ class FeatureFlags {
   /// Private Rooms
   static bool get enablePrivateRooms => _config.enablePrivateRooms;
 
-  /// Friends Match (Online via Server)
-  static bool get enableFriendsMatch => _config.enableFriendsMatch;
-
-  /// Friends Match (Offline/Local/Hotspot)
-  static bool get enableFriendsMatchOffline =>
-      _config.enableFriendsMatchOffline;
-
-  /// Bot Players
-  static bool get enableBotPlayers => _config.enableBotPlayers;
-
   /// Inner Circle (Social/Friends)
   static bool get enableInnerCircle => _config.enableInnerCircle;
 

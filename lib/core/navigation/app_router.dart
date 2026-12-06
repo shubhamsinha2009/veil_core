@@ -28,7 +28,6 @@ class AppRouter {
   static const String deck = '/deck';
   static const String lobby = '/lobby';
   static const String session = '/session';
-  static const String botSettings = '/bot_settings';
   static const String matchmaking = '/matchmaking';
   static const String admin = '/admin';
   static const String soundTest = '/sound_test';
@@ -70,7 +69,6 @@ class AppRouter {
       return const SessionScreen();
     },
     joinRoom: (context) => const JoinRoomScreen(),
-    botSettings: (context) => const BotSettingsScreen(),
     matchmaking: (context) => const MatchmakingScreen(),
     admin: (context) => const AdminScreen(),
     soundTest: (context) => const SoundTestScreen(),

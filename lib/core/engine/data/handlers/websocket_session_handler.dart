@@ -517,24 +517,6 @@ class WebSocketSessionHandler extends GameSessionHandler
   }
 
   @override
-  Future<void> startBotMatch({
-    int playerCount = 5,
-    int thinkingTimeS = 10,
-  }) async {
-    AppLogger.info(
-      'Game: Requesting START_BOT_MATCH',
-      data: {'playerCount': playerCount, 'thinkingTimeS': thinkingTimeS},
-    );
-    sendMessage({
-      'type': 'START_BOT_MATCH',
-      'data': {
-        'playerCount': playerCount,
-        'thinkingTimeS': thinkingTimeS,
-      },
-    });
-  }
-
-  @override
   void playCards(List<String> unitIds, UnitRank declaredRank) {
     AppLogger.info(
       'Game: Playing cards',

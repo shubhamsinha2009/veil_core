@@ -153,8 +153,6 @@ void main() {
             state: state,
             routes: {
               '/home': (_) => const Scaffold(body: Text('Home Route')),
-              '/bot_settings': (_) =>
-                  const Scaffold(body: Text('Bot Settings Route')),
               '/matchmaking': (_) =>
                   const Scaffold(body: Text('Matchmaking Route')),
             },
@@ -173,7 +171,7 @@ void main() {
         verify(
           () => mockSessionBloc.add(const SessionResetRequested()),
         ).called(1);
-        expect(find.text('Bot Settings Route'), findsOneWidget);
+        expect(find.text('Home Route'), findsOneWidget);
       },
     );
 

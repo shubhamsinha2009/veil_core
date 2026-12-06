@@ -28,32 +28,11 @@
             "description": "Enable Create/Join Room buttons",
             "valueType": "BOOLEAN"
         },
-        "enable_friends_match": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Online Friends Match",
-            "valueType": "BOOLEAN"
-        },
-        "enable_friends_match_offline": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Offline Hotspot Mode",
-            "valueType": "BOOLEAN"
-        },
         "enable_voice_chat": {
             "defaultValue": {
                 "value": "false"
             },
             "description": "Enable Voice Chat features",
-            "valueType": "BOOLEAN"
-        },
-        "enable_bot_players": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Bot/AI styling settings",
             "valueType": "BOOLEAN"
         },
         "enable_inner_circle": {

@@ -439,7 +439,6 @@ class UiTestHarness {
     AppConfig.instance.enableVoiceChat = false;
     AppConfig.instance.enableDailyChallenges = false;
     AppConfig.instance.enableTournaments = false;
-    AppConfig.instance.enableBotPlayers = true;
     AppConfig.instance.enableInnerCircle = false;
     AppConfig.instance.enableGlobalRankings = false;
     AppConfig.instance.enableEliteDecks = false;
@@ -682,7 +681,6 @@ class UiTestHarness {
       '/deck': (_) => routeStub('/deck'),
       '/lobby': (_) => routeStub('/lobby'),
       '/session': (_) => routeStub('/session'),
-      '/bot_settings': (_) => routeStub('/bot_settings'),
       '/matchmaking': (_) => routeStub('/matchmaking'),
       '/admin': (_) => routeStub('/admin'),
       '/sound_test': (_) => routeStub('/sound_test'),

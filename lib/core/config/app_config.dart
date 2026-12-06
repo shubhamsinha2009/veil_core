@@ -109,9 +109,6 @@ class AppConfig {
   late bool enableTournaments;
   late bool enableAdminDashboard;
   late bool enablePrivateRooms;
-  late bool enableFriendsMatch;
-  late bool enableFriendsMatchOffline;
-  late bool enableBotPlayers;
   late bool enableInnerCircle;
   late bool enableGlobalRankings;
   late bool enableEliteDecks;
@@ -146,18 +143,6 @@ class AppConfig {
     if (serverConfig['enablePrivateRooms'] is bool &&
         !isOverridden('ENABLE_PRIVATE_ROOMS')) {
       enablePrivateRooms = serverConfig['enablePrivateRooms'];
-    }
-    if (serverConfig['enableFriendsMatch'] is bool &&
-        !isOverridden('ENABLE_FRIENDS_MATCH')) {
-      enableFriendsMatch = serverConfig['enableFriendsMatch'];
-    }
-    if (serverConfig['enableFriendsMatchOffline'] is bool &&
-        !isOverridden('ENABLE_FRIENDS_MATCH_OFFLINE')) {
-      enableFriendsMatchOffline = serverConfig['enableFriendsMatchOffline'];
-    }
-    if (serverConfig['enableBotPlayers'] is bool &&
-        !isOverridden('ENABLE_BOT_PLAYERS')) {
-      enableBotPlayers = serverConfig['enableBotPlayers'];
     }
     if (serverConfig['enableInnerCircle'] is bool &&
         !isOverridden('ENABLE_INNER_CIRCLE')) {
@@ -408,18 +393,6 @@ class AppConfig {
       'ENABLE_PRIVATE_ROOMS',
       false,
     );
-    enableFriendsMatch = _getBoolConfig(
-      'enable_friends_match',
-      'ENABLE_FRIENDS_MATCH',
-      false,
-    );
-    enableFriendsMatchOffline = _getBoolConfig(
-      'enable_friends_match_offline',
-      'ENABLE_FRIENDS_MATCH_OFFLINE',
-      false,
-    );
-    // Forced enabled (Remote Config disabled for this feature)
-    enableBotPlayers = true;
     enableInnerCircle = _getBoolConfig(
       'enable_inner_circle',
       'ENABLE_INNER_CIRCLE',
@@ -494,10 +467,6 @@ class AppConfig {
     'ENABLE_TOURNAMENTS': String.fromEnvironment('ENABLE_TOURNAMENTS'),
     'ENABLE_ADMIN_DASHBOARD': String.fromEnvironment('ENABLE_ADMIN_DASHBOARD'),
     'ENABLE_PRIVATE_ROOMS': String.fromEnvironment('ENABLE_PRIVATE_ROOMS'),
-    'ENABLE_FRIENDS_MATCH': String.fromEnvironment('ENABLE_FRIENDS_MATCH'),
-    'ENABLE_FRIENDS_MATCH_OFFLINE': String.fromEnvironment(
-      'ENABLE_FRIENDS_MATCH_OFFLINE',
-    ),
     'ENABLE_INNER_CIRCLE': String.fromEnvironment('ENABLE_INNER_CIRCLE'),
     'ENABLE_GLOBAL_RANKINGS': String.fromEnvironment('ENABLE_GLOBAL_RANKINGS'),
     'ENABLE_ELITE_DECKS': String.fromEnvironment('ENABLE_ELITE_DECKS'),

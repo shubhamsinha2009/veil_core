@@ -80,22 +80,10 @@ class SessionView extends StatelessWidget {
   String _resolvePlayAgainRoute(BuildContext context) {
     final wsHandler = _resolveWebSocketHandler(context);
     if (wsHandler == null && !isWebSocket) {
-      return '/bot_settings';
+      return '/home';
     }
 
-    final opponents = state.engineState.participants.where((p) => !p.isMe);
-    final isBotBackfillOnly =
-        opponents.isNotEmpty &&
-        opponents.every(
-          (p) =>
-              p.id.startsWith('bot_') ||
-              p.name.toUpperCase().contains('[BOT]'),
-        );
     final roomId = state.engineState.roomId;
-    if (isBotBackfillOnly && !roomId.startsWith('pub_')) {
-      return '/bot_settings';
-    }
-
     if (roomId.startsWith('pub_') || roomId == 'online') {
       return '/matchmaking';
     }
