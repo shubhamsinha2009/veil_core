@@ -110,11 +110,15 @@ pub struct Game {
     pub last_event_id: Option<String>,
     pub last_event_actor_id: Option<String>,
     pub last_event_card_count: usize,
+    pub last_bluff_winner_id: Option<String>,
+    pub last_bluff_loser_id: Option<String>,
+    pub pending_challenger_id: Option<String>,
     pub is_bluff_successful: bool,
     pub winner_id: Option<String>,
     pub game_log: Vec<String>,
     pub max_players: usize,
     event_counter: u64,
+    next_session_num: usize,
 }
 
 impl Default for Game {
@@ -141,12 +145,20 @@ impl Game {
             last_event_id: None,
             last_event_actor_id: None,
             last_event_card_count: 0,
+            last_bluff_winner_id: None,
+            last_bluff_loser_id: None,
+            pending_challenger_id: None,
             is_bluff_successful: false,
             winner_id: None,
             game_log: Vec::new(),
             max_players: max_players.clamp(MIN_PLAYERS, ABSOLUTE_MAX_PLAYERS),
             event_counter: 0,
+            next_session_num: 1,
         }
+    }
+
+    pub fn session_id_for(&self, player_id: &str) -> Option<&str> {
+        self.player(player_id).map(|p| p.session_id.as_str())
     }
 
     pub fn player(&self, id: &str) -> Option<&Player> {
@@ -181,6 +193,16 @@ impl Game {
         name: impl Into<String>,
         avatar: impl Into<String>,
     ) -> Result<(), GameError> {
+        self.add_player_with_wins(id, name, avatar, 0)
+    }
+
+    pub fn add_player_with_wins(
+        &mut self,
+        id: impl Into<String>,
+        name: impl Into<String>,
+        avatar: impl Into<String>,
+        wins: i64,
+    ) -> Result<(), GameError> {
         let id = id.into();
         if self.phase != Phase::Lobby {
             return Err(GameError::CannotJoinActiveGame);
@@ -191,7 +213,11 @@ impl Game {
         if self.player(&id).is_some() {
             return Err(GameError::PlayerAlreadyInGame);
         }
-        self.players.push(Player::new(id, name, avatar));
+        let mut player = Player::new(id, name, avatar);
+        player.wins = wins;
+        player.session_id = format!("p{}", self.next_session_num);
+        self.next_session_num += 1;
+        self.players.push(player);
         Ok(())
     }
 
@@ -225,6 +251,13 @@ impl Game {
             self.active_idx = 0;
         }
         self.current_player_id = self.active_player_id().to_string();
+        if !self.turn_order.is_empty()
+            && self
+                .player(&self.current_player_id)
+                .is_some_and(|p| p.is_disconnected)
+        {
+            self.advance_turn();
+        }
     }
 
     pub fn start(&mut self) -> Result<(), GameError> {
@@ -237,6 +270,9 @@ impl Game {
         self.discarded_count = 0;
         self.last_move = None;
         self.declared_rank = None;
+        self.last_bluff_winner_id = None;
+        self.last_bluff_loser_id = None;
+        self.pending_challenger_id = None;
         self.winner_id = None;
         self.is_bluff_successful = false;
         self.game_log.clear();
@@ -244,19 +280,17 @@ impl Game {
         for p in &mut self.players {
             p.hand.clear();
             p.has_passed = false;
+            if p.session_id.is_empty() {
+                p.session_id = format!("p{}", self.next_session_num);
+                self.next_session_num += 1;
+            }
         }
 
         // 1. Shuffle turn order
         let mut rng = rand::rng();
         let mut order: Vec<String> = self.players.iter().map(|p| p.id.clone()).collect();
         order.shuffle(&mut rng);
-        self.turn_order = order.clone();
-
-        for (i, pid) in order.iter().enumerate() {
-            if let Some(p) = self.player_mut(pid) {
-                p.session_id = format!("p{}", i + 1);
-            }
-        }
+        self.turn_order = order;
         self.active_idx = 0;
 
         // 2. Fair round-robin card distribution (all 52 cards)
@@ -341,6 +375,8 @@ impl Game {
             self.declared_rank = Some(declared_rank);
         }
 
+        self.last_bluff_winner_id = None;
+        self.last_bluff_loser_id = None;
         self.reset_pass_flags();
         self.advance_turn();
         self.phase = Phase::Challenging;
@@ -376,45 +412,53 @@ impl Game {
 
         self.phase = Phase::Revealing;
         self.is_bluff_successful = is_bluff;
+        self.pending_challenger_id = Some(challenger_id.to_string());
         self.set_event("bluffCalled", Some(challenger_id), 0);
 
         Ok(is_bluff)
     }
 
-    pub fn resolve_challenge(&mut self, challenger_id: &str) -> Option<String> {
+    pub fn resolve_challenge(&mut self, fallback_challenger_id: &str) -> Option<String> {
         if self.phase != Phase::Revealing {
             return None;
         }
+        let challenger_id = self
+            .pending_challenger_id
+            .take()
+            .unwrap_or_else(|| fallback_challenger_id.to_string());
         let last = self.last_move.clone()?;
         let bluffer_id = last.player_id;
 
         let (loser_id, winner_id) = if self.is_bluff_successful {
-            if let Some(c) = self.player_mut(challenger_id) {
+            if let Some(c) = self.player_mut(&challenger_id) {
                 c.stats.bluffs_caught += 1;
             }
             if let Some(b) = self.player_mut(&bluffer_id) {
                 b.stats.bluffs_caught_by_others += 1;
             }
-            (bluffer_id.clone(), challenger_id.to_string())
+            (bluffer_id.clone(), challenger_id.clone())
         } else {
-            if let Some(c) = self.player_mut(challenger_id) {
+            if let Some(c) = self.player_mut(&challenger_id) {
                 c.stats.false_alarms += 1;
             }
-            (challenger_id.to_string(), bluffer_id.clone())
+            (challenger_id.clone(), bluffer_id.clone())
         };
 
         let pile_count = self.pile.len();
         self.give_pile_to(&loser_id);
         self.reset_round();
+        self.last_bluff_winner_id = Some(winner_id.clone());
+        self.last_bluff_loser_id = Some(loser_id.clone());
+        self.set_event("cardsPickedUp", Some(&loser_id), pile_count);
 
         let bluffer_name = self
             .player(&bluffer_id)
             .map(|p| p.name.clone())
             .unwrap_or_else(|| bluffer_id.clone());
         let challenger_name = self
-            .player(challenger_id)
+            .player(&challenger_id)
             .map(|p| p.name.clone())
-            .unwrap_or_else(|| challenger_id.to_string());
+            .unwrap_or_else(|| challenger_id.clone());
         let loser_name = self
             .player(&loser_id)
             .map(|p| p.name.clone())
@@ -578,7 +622,7 @@ impl Game {
         }
     }
 
-    fn finish_game(&mut self, winner_id: &str) {
+    pub fn finish_game(&mut self, winner_id: &str) {
         self.phase = Phase::Finished;
         self.winner_id = Some(winner_id.to_string());
         self.set_event("gameOver", Some(winner_id), 0);
@@ -633,6 +677,11 @@ impl Game {
             self.active_idx = pos;
             self.current_player_id = player_id.to_string();
             self.turn_start_time = Utc::now().timestamp();
+            if self.player(player_id).is_some_and(|p| p.is_disconnected) {
+                self.advance_turn();
+            }
+        } else if !self.turn_order.is_empty() {
+            self.advance_turn();
         }
     }
 
@@ -650,6 +699,8 @@ impl Game {
         self.pile.clear();
         self.declared_rank = None;
         self.last_move = None;
+        self.last_bluff_winner_id = None;
+        self.last_bluff_loser_id = None;
         self.reset_pass_flags();
         self.phase = Phase::Thinking;
     }
@@ -661,14 +712,21 @@ impl Game {
     }
 
     fn check_all_passed(&self) -> bool {
-        let active_count = self
+        let mover_id = self.last_move.as_ref().map(|m| m.player_id.as_str());
+        let required_passers = self
             .players
             .iter()
-            .filter(|p| !p.is_disconnected)
-            .count()
-            .max(1);
-        let pass_count = self.players.iter().filter(|p| p.has_passed).count();
-        pass_count >= active_count.saturating_sub(1)
+            .filter(|p| !p.is_disconnected && Some(p.id.as_str()) != mover_id)
+            .count();
+        if required_passers == 0 {
+            return true;
+        }
+        let pass_count = self
+            .players
+            .iter()
+            .filter(|p| !p.is_disconnected && Some(p.id.as_str()) != mover_id && p.has_passed)
+            .count();
+        pass_count >= required_passers
     }
 
     fn set_event(&mut self, event: &str, actor_id: Option<&str>, card_count: usize) {
@@ -841,5 +899,82 @@ mod tests {
         g.remove_player(&challenger);
         // Should not panic
         g.resolve_challenge(&challenger);
+    }
+
+    #[test]
+    fn session_ids_assigned_in_lobby_and_preserved_on_start() {
+        let mut g = Game::new(5);
+        g.add_player_with_wins("uid_a", "Alice", "", 25).unwrap();
+        g.add_player_with_wins("uid_b", "Bob", "", 0).unwrap();
+
+        let s_a = g.player("uid_a").unwrap().session_id.clone();
+        let s_b = g.player("uid_b").unwrap().session_id.clone();
+        assert_eq!(s_a, "p1");
+        assert_eq!(s_b, "p2");
+
+        // Participants view hides opponent UID and uses session_id
+        let view_a = g.participants_view("uid_a");
+        assert_eq!(view_a[0].id.as_deref(), Some("uid_a"));
+        assert_eq!(view_a[1].id, None);
+        assert_eq!(view_a[1].session_id, "p2");
+        assert_eq!(view_a[0].rank, "Adept");
+        assert_eq!(view_a[1].rank, "Novice");
+
+        g.start().unwrap();
+        assert_eq!(g.player("uid_a").unwrap().session_id, s_a);
+        assert_eq!(g.player("uid_b").unwrap().session_id, s_b);
+    }
+
+    #[test]
+    fn revealing_resolves_using_pending_challenger_and_emits_cards_picked_up() {
+        let mut g = Game::new(5);
+        g.add_player("p1", "P1", "").unwrap();
+        g.add_player("p2", "P2", "").unwrap();
+        g.add_player("p3", "P3", "").unwrap();
+        g.start().unwrap();
+        g.set_turn("p1");
+        g.player_mut("p1").unwrap().hand = vec![card("c1", Rank::Ace), card("c4", Rank::Four)];
+        g.player_mut("p2").unwrap().hand = vec![card("c2", Rank::Two)];
+        g.player_mut("p3").unwrap().hand = vec![card("c3", Rank::Three)];
+
+        g.play_cards("p1", &["c1".into()], Rank::Ace).unwrap();
+        let challenger = g.active_player_id().to_string();
+        assert_ne!(challenger, "p1");
+        g.challenge(&challenger).unwrap();
+        assert_eq!(
+            g.pending_challenger_id.as_deref(),
+            Some(challenger.as_str())
+        );
+
+        // Even if active_idx shifts or fallback differs, pending_challenger_id determines loser
+        g.resolve_challenge("wrong_fallback");
+        assert_eq!(g.last_event.as_deref(), Some("cardsPickedUp"));
+        assert_eq!(g.last_event_actor_id.as_deref(), Some(challenger.as_str()));
+        assert_eq!(g.last_event_card_count, 1);
+        assert_eq!(g.last_bluff_winner_id.as_deref(), Some("p1"));
+        assert_eq!(g.last_bluff_loser_id.as_deref(), Some(challenger.as_str()));
+        assert_eq!(g.player(&challenger).unwrap().hand.len(), 2);
+    }
+
+    #[test]
+    fn check_all_passed_handles_disconnected_mover_and_set_turn_skips_disconnected() {
+        let mut g = Game::new(5);
+        g.add_player("p1", "P1", "").unwrap();
+        g.add_player("p2", "P2", "").unwrap();
+        g.add_player("p3", "P3", "").unwrap();
+        g.start().unwrap();
+        g.turn_order = vec!["p1".into(), "p2".into(), "p3".into()];
+        g.set_turn("p1");
+        let c1 = g.player("p1").unwrap().hand[0].id.clone();
+        g.play_cards("p1", &[c1], Rank::King).unwrap();
+
+        // Mover p1 disconnects; p2 and p3 are still connected and must both pass
+        g.player_mut("p1").unwrap().is_disconnected = true;
+        g.pass("p2").unwrap();
+        assert_eq!(g.phase, Phase::Challenging); // p3 has not passed yet!
+        g.pass("p3").unwrap();
+        assert_eq!(g.phase, Phase::Thinking);
+        // set_turn("p1") should skip disconnected p1 and land on p2
+        assert_ne!(g.active_player_id(), "p1");
     }
 }

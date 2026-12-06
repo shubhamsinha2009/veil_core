@@ -1,13 +1,18 @@
 use std::{
+    collections::HashMap,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use axum::{
     Json, Router,
     extract::{
-        DefaultBodyLimit, Multipart, Path, State,
+        ConnectInfo, DefaultBodyLimit, Multipart, Path, Query, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
@@ -21,23 +26,91 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tower_http::{
-    cors::{Any, CorsLayer},
+    cors::{AllowOrigin, Any, CorsLayer},
     services::ServeDir,
 };
 use tracing::warn;
 
-use crate::{config::ServerConfig, room::Manager};
+use crate::{
+    config::ServerConfig,
+    db::DbError,
+    protocol::{err_code, error_envelope},
+    room::Manager,
+};
 
-const WS_READ_TIMEOUT: Duration = Duration::from_secs(30);
-const WS_PING_INTERVAL: Duration = Duration::from_secs(27);
+const WS_READ_TIMEOUT: Duration = Duration::from_secs(50);
+const WS_PING_INTERVAL: Duration = Duration::from_secs(20);
+const WS_AUTH_DEADLINE: Duration = Duration::from_secs(10);
 const MAX_AVATAR_BYTES: usize = 100 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 8192;
+const AVATAR_UPLOAD_WINDOW: Duration = Duration::from_secs(60);
+const AVATAR_MAX_UPLOADS_PER_WINDOW: usize = 5;
+
+static AVATAR_SEQ: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Default)]
+struct WsConnTracker {
+    total: usize,
+    per_ip: HashMap<IpAddr, usize>,
+}
+
+impl WsConnTracker {
+    fn try_acquire(&mut self, ip: IpAddr, max_total: usize, max_per_ip: usize) -> bool {
+        if self.total >= max_total {
+            return false;
+        }
+        let ip_count = self.per_ip.get(&ip).copied().unwrap_or(0);
+        if ip_count >= max_per_ip {
+            return false;
+        }
+        self.total += 1;
+        *self.per_ip.entry(ip).or_insert(0) += 1;
+        true
+    }
+
+    fn release(&mut self, ip: IpAddr) {
+        self.total = self.total.saturating_sub(1);
+        if let Some(count) = self.per_ip.get_mut(&ip) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.per_ip.remove(&ip);
+            }
+        }
+    }
+}
+
+struct WsConnGuard {
+    tracker: Arc<Mutex<WsConnTracker>>,
+    ip: IpAddr,
+}
+
+impl Drop for WsConnGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.tracker.lock() {
+            guard.release(self.ip);
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<ServerConfig>,
     pub manager: Manager,
     pub started_at: Instant,
+    ws_tracker: Arc<Mutex<WsConnTracker>>,
+    avatar_rate_limits: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
+}
+
+impl AppState {
+    pub fn new(config: Arc<ServerConfig>, manager: Manager) -> Self {
+        Self {
+            config,
+            manager,
+            started_at: Instant::now(),
+            ws_tracker: Arc::new(Mutex::new(WsConnTracker::default())),
+            avatar_rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
 }
 
 pub fn build_router(state: AppState) -> Router {
@@ -45,6 +118,7 @@ pub fn build_router(state: AppState) -> Router {
     let _ = std::fs::create_dir_all(upload_dir.join("avatars"));
 
     let admin_routes = Router::new()
+        .route("/ping", get(admin_ping))
         .route("/stats", get(admin_stats))
         .route("/rooms", get(admin_rooms))
         .route("/rooms/close", post(admin_close_room))
@@ -55,22 +129,37 @@ pub fn build_router(state: AppState) -> Router {
             admin_auth_middleware,
         ));
 
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+    let cors = if state.config.allowed_origins.is_empty() {
+        CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods(Any)
+            .allow_headers(Any)
+    } else {
+        let origins: Vec<HeaderValue> = state
+            .config
+            .allowed_origins
+            .iter()
+            .filter_map(|o| HeaderValue::from_str(o).ok())
+            .collect();
+        CorsLayer::new()
+            .allow_origin(AllowOrigin::list(origins))
+            .allow_methods(Any)
+            .allow_headers(Any)
+    };
 
     Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(metrics))
         .route("/ws", get(ws_handler))
         .route("/api/config", get(get_config))
         .route("/api/version", get(get_version))
+        .route("/api/users/search", get(search_users))
         .route("/api/users/{id}", get(get_user_profile))
+        .route("/api/leaderboard", get(get_leaderboard))
         .route(
             "/api/user/avatar",
             post(upload_avatar).layer(DefaultBodyLimit::max(MAX_AVATAR_BYTES + 4096)),
         )
-        .route("/api/admin/ping", get(admin_ping))
         .nest("/api/admin", admin_routes)
         .nest_service("/uploads", ServeDir::new(upload_dir))
         .layer(middleware::from_fn(nosniff_uploads))
@@ -94,6 +183,43 @@ async fn health() -> Json<Value> {
     Json(json!({ "status": "ok", "service": "veil_server" }))
 }
 
+async fn metrics(State(state): State<AppState>) -> Response {
+    let connected_clients = state.manager.connected_client_count().await;
+    let active_rooms = state.manager.active_room_count().await;
+    let ws_messages_total = state.manager.ws_messages_total();
+    let uptime_seconds = state.started_at.elapsed().as_secs();
+    let alive_tasks = tokio::runtime::Handle::current()
+        .metrics()
+        .num_alive_tasks();
+
+    let body = format!(
+        "# HELP veil_connected_clients Number of currently connected WebSocket clients\n\
+         # TYPE veil_connected_clients gauge\n\
+         veil_connected_clients {connected_clients}\n\
+         # HELP veil_active_rooms Number of currently active game rooms\n\
+         # TYPE veil_active_rooms gauge\n\
+         veil_active_rooms {active_rooms}\n\
+         # HELP veil_ws_messages_total Total WebSocket messages received\n\
+         # TYPE veil_ws_messages_total counter\n\
+         veil_ws_messages_total {ws_messages_total}\n\
+         # HELP veil_uptime_seconds Server uptime in seconds\n\
+         # TYPE veil_uptime_seconds counter\n\
+         veil_uptime_seconds {uptime_seconds}\n\
+         # HELP veil_alive_tasks Number of alive Tokio runtime tasks\n\
+         # TYPE veil_alive_tasks gauge\n\
+         veil_alive_tasks {alive_tasks}\n"
+    );
+
+    (
+        [(
+            header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        body,
+    )
+        .into_response()
+}
+
 async fn get_config(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(&state.config.feature_flags).unwrap_or(Value::Null))
 }
@@ -102,7 +228,25 @@ async fn get_version(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "version": state.config.version }))
 }
 
-async fn get_user_profile(State(state): State<AppState>, Path(user_id): Path<String>) -> Response {
+async fn verify_bearer_user(state: &AppState, headers: &HeaderMap) -> Result<String, Response> {
+    let Some(token) = extract_bearer_token(headers) else {
+        return Err((StatusCode::UNAUTHORIZED, "Unauthorized: Missing token").into_response());
+    };
+    match state.manager.auth.verify_token(&token).await {
+        Ok(identity) => Ok(identity.uid),
+        Err(_) => Err((StatusCode::UNAUTHORIZED, "Unauthorized: Invalid token").into_response()),
+    }
+}
+
+async fn get_user_profile(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(user_id): Path<String>,
+) -> Response {
+    if let Err(resp) = verify_bearer_user(&state, &headers).await {
+        return resp;
+    }
+
     match state.manager.db.get_user_by_id(&user_id).await {
         Ok(Some(u)) => {
             let is_online = (Utc::now() - u.last_seen) < chrono::Duration::minutes(5);
@@ -121,18 +265,102 @@ async fn get_user_profile(State(state): State<AppState>, Path(user_id): Path<Str
     }
 }
 
+#[derive(Deserialize)]
+struct SearchQuery {
+    #[serde(default)]
+    q: String,
+}
+
+async fn search_users(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<SearchQuery>,
+) -> Response {
+    let uid = match verify_bearer_user(&state, &headers).await {
+        Ok(uid) => uid,
+        Err(resp) => return resp,
+    };
+
+    match state.manager.db.search_users(&query.q, &uid, 20).await {
+        Ok(users) => Json(json!({ "users": users })).into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response(),
+    }
+}
+
+async fn get_leaderboard(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let uid = match verify_bearer_user(&state, &headers).await {
+        Ok(uid) => uid,
+        Err(resp) => return resp,
+    };
+
+    let Ok(entries) = state.manager.db.get_leaderboard(50).await else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response();
+    };
+    let my_rank = state.manager.db.get_user_rank(&uid).await.ok().flatten();
+    let my_entry = state
+        .manager
+        .db
+        .get_user_by_id(&uid)
+        .await
+        .ok()
+        .flatten()
+        .map(|u| u.to_stats_dto());
+
+    Json(json!({
+        "entries": entries,
+        "myRank": my_rank,
+        "myEntry": my_entry,
+    }))
+    .into_response()
+}
+
+fn check_avatar_rate_limit(state: &AppState, uid: &str) -> bool {
+    let now = Instant::now();
+    let Ok(mut map) = state.avatar_rate_limits.lock() else {
+        return false;
+    };
+    if map.len() > 10_000 {
+        map.retain(|_, times| {
+            times.retain(|t| now.duration_since(*t) < AVATAR_UPLOAD_WINDOW);
+            !times.is_empty()
+        });
+    }
+    let timestamps = map.entry(uid.to_string()).or_default();
+    timestamps.retain(|t| now.duration_since(*t) < AVATAR_UPLOAD_WINDOW);
+    if timestamps.len() >= AVATAR_MAX_UPLOADS_PER_WINDOW {
+        return false;
+    }
+    timestamps.push(now);
+    true
+}
+
 async fn upload_avatar(
     State(state): State<AppState>,
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Response {
-    let Some(token) = extract_bearer_token(&headers) else {
-        return (StatusCode::UNAUTHORIZED, "Unauthorized: Missing token").into_response();
+    let uid = match verify_bearer_user(&state, &headers).await {
+        Ok(uid) => uid,
+        Err(resp) => return resp,
     };
 
-    let Ok(identity) = state.manager.auth.verify_token(&token).await else {
-        return (StatusCode::UNAUTHORIZED, "Unauthorized: Invalid token").into_response();
-    };
+    match state.manager.db.get_or_create_user(&uid, "").await {
+        Ok(_) => {}
+        Err(DbError::UserBanned) => {
+            return (StatusCode::FORBIDDEN, "Your account has been banned.").into_response();
+        }
+        Err(_) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response();
+        }
+    }
+
+    if !check_avatar_rate_limit(&state, &uid) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many avatar uploads. Please try again later.",
+        )
+            .into_response();
+    }
 
     while let Ok(Some(field)) = multipart.next_field().await {
         if field.name() != Some("file") {
@@ -164,12 +392,12 @@ async fn upload_avatar(
             return (StatusCode::INTERNAL_SERVER_ERROR, "Storage error").into_response();
         }
 
-        let safe_uid: String = identity
-            .uid
+        let safe_uid: String = uid
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
             .collect();
-        let filename = format!("{safe_uid}_{}.{ext}", Utc::now().timestamp());
+        let seq = AVATAR_SEQ.fetch_add(1, Ordering::Relaxed);
+        let filename = format!("{safe_uid}_{}_{seq}.{ext}", Utc::now().timestamp_millis());
         let file_path = avatars_dir.join(&filename);
 
         if tokio::fs::write(&file_path, &bytes).await.is_err() {
@@ -177,20 +405,21 @@ async fn upload_avatar(
         }
 
         let relative_url = format!("/uploads/avatars/{filename}");
+        let returned_url = match &state.config.public_base_url {
+            Some(base) => format!("{base}{relative_url}"),
+            None => relative_url,
+        };
         if let Err(e) = state
             .manager
             .db
-            .update_profile(&identity.uid, None, Some(&relative_url))
+            .update_profile(&uid, None, Some(&returned_url))
             .await
         {
-            warn!(
-                "Failed updating avatar URL in DB for {}: {}",
-                identity.uid, e
-            );
+            warn!("Failed updating avatar URL in DB for {}: {}", uid, e);
         }
 
         return Json(json!({
-            "url": relative_url,
+            "url": returned_url,
             "filename": filename,
         }))
         .into_response();
@@ -248,8 +477,12 @@ async fn admin_auth_middleware(
 
 async fn admin_stats(State(state): State<AppState>) -> Json<Value> {
     let mgr_status = state.manager.get_status().await;
+    let alive_tasks = tokio::runtime::Handle::current()
+        .metrics()
+        .num_alive_tasks();
     Json(json!({
-        "goroutines": tokio::runtime::Handle::current().metrics().num_alive_tasks(),
+        "alive_tasks": alive_tasks,
+        "goroutines": alive_tasks,
         "uptime_sec": state.started_at.elapsed().as_secs() as i64,
         "manager": mgr_status,
     }))
@@ -323,15 +556,90 @@ fn extract_bearer_token(headers: &HeaderMap) -> Option<String> {
     (!token.is_empty()).then(|| token.to_string())
 }
 
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
-    ws.max_message_size(MAX_WS_FRAME_BYTES)
-        .on_upgrade(move |socket| handle_socket(socket, state.manager))
+fn resolve_client_ip(
+    headers: &HeaderMap,
+    connect_info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+) -> IpAddr {
+    let peer_ip = connect_info
+        .map(|axum::Extension(c)| c.0.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    if peer_ip.is_loopback() {
+        if let Some(real_ip) = headers
+            .get("x-real-ip")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<IpAddr>().ok())
+        {
+            return real_ip;
+        }
+        if let Some(xff) = headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(',').next())
+            .and_then(|s| s.trim().parse::<IpAddr>().ok())
+        {
+            return xff;
+        }
+    }
+    peer_ip
 }
 
-async fn handle_socket(socket: WebSocket, manager: Manager) {
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    connect_info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+) -> Response {
+    if !state.config.allowed_origins.is_empty()
+        && let Some(origin_hdr) = headers.get(header::ORIGIN)
+    {
+        let allowed = origin_hdr.to_str().ok().is_some_and(|origin| {
+            let trimmed = origin.trim();
+            state
+                .config
+                .allowed_origins
+                .iter()
+                .any(|o| o.eq_ignore_ascii_case(trimmed))
+        });
+        if !allowed {
+            return (StatusCode::FORBIDDEN, "Origin not allowed").into_response();
+        }
+    }
+
+    let ip = resolve_client_ip(&headers, connect_info);
+    let acquired = state.ws_tracker.lock().is_ok_and(|mut t| {
+        t.try_acquire(
+            ip,
+            state.config.max_ws_connections,
+            state.config.max_conns_per_ip,
+        )
+    });
+    if !acquired {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "WebSocket connection limit reached",
+        )
+            .into_response();
+    }
+
+    let guard = WsConnGuard {
+        tracker: state.ws_tracker.clone(),
+        ip,
+    };
+
+    ws.max_message_size(MAX_WS_FRAME_BYTES)
+        .on_upgrade(move |socket| handle_socket(socket, state.manager, guard))
+}
+
+async fn handle_socket(socket: WebSocket, manager: Manager, _conn_guard: WsConnGuard) {
+    let mut shutdown_rx = manager.subscribe_shutdown();
+    if *shutdown_rx.borrow() {
+        return;
+    }
+
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<String>(1024);
-    let client = manager.register_client(tx).await;
+    let client = manager.register_client(tx.clone()).await;
+    let mut writer_shutdown_rx = shutdown_rx.clone();
 
     let writer = tokio::spawn(async move {
         let mut ping_ticker = tokio::time::interval(WS_PING_INTERVAL);
@@ -347,24 +655,63 @@ async fn handle_socket(socket: WebSocket, manager: Manager) {
                         break;
                     }
                 }
+                Ok(()) = writer_shutdown_rx.changed() => {
+                    if *writer_shutdown_rx.borrow() {
+                        let _ = ws_sender.send(Message::Close(None)).await;
+                        break;
+                    }
+                }
                 else => break,
             }
         }
     });
 
+    let auth_deadline = tokio::time::sleep(WS_AUTH_DEADLINE);
+    tokio::pin!(auth_deadline);
+    let mut auth_checked = false;
+
     loop {
-        match tokio::time::timeout(WS_READ_TIMEOUT, ws_receiver.next()).await {
-            Ok(Some(Ok(Message::Text(text)))) => {
-                manager.handle_raw_message(&client, text.as_str()).await;
+        tokio::select! {
+            _ = &mut auth_deadline, if !auth_checked => {
+                auth_checked = true;
+                if !manager.is_client_authenticated(&client).await {
+                    let _ = tx.try_send(error_envelope(
+                        err_code::AUTH_TIMEOUT,
+                        "Authentication deadline exceeded",
+                    ));
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    break;
+                }
             }
-            Ok(Some(Ok(Message::Pong(_)))) | Ok(Some(Ok(Message::Ping(_)))) => {}
-            Ok(Some(Ok(Message::Close(_)))) | Ok(None) | Ok(Some(Err(_))) | Err(_) => {
-                break;
+            Ok(()) = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    break;
+                }
             }
-            Ok(Some(Ok(Message::Binary(_)))) => {}
+            recv = tokio::time::timeout(WS_READ_TIMEOUT, ws_receiver.next()) => {
+                match recv {
+                    Ok(Some(Ok(Message::Text(text)))) => {
+                        if !manager.handle_raw_message(&client, text.as_str()).await {
+                            tokio::time::sleep(Duration::from_millis(50)).await;
+                            break;
+                        }
+                    }
+                    Ok(Some(Ok(Message::Pong(_))))
+                    | Ok(Some(Ok(Message::Ping(_))))
+                    | Ok(Some(Ok(Message::Binary(_)))) => {}
+                    Ok(Some(Ok(Message::Close(_)))) | Ok(None) | Ok(Some(Err(_))) | Err(_) => {
+                        break;
+                    }
+                }
+            }
         }
     }
 
-    writer.abort();
+    drop(tx);
+    if !*shutdown_rx.borrow() {
+        writer.abort();
+    } else {
+        let _ = tokio::time::timeout(Duration::from_millis(250), writer).await;
+    }
     manager.unregister_client(&client).await;
 }
