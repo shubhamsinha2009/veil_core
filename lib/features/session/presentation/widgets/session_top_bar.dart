@@ -11,11 +11,13 @@ import '../../../../core/engine/engine.dart' as engine;
 class SessionTopBar extends StatelessWidget {
   final SessionBlocState state;
   final VoidCallback onChatTap;
+  final VoidCallback? onExitGame;
 
   const SessionTopBar({
     super.key,
     required this.state,
     required this.onChatTap,
+    this.onExitGame,
   });
 
   @override
@@ -129,10 +131,13 @@ class SessionTopBar extends StatelessWidget {
               // Close menu first
               Navigator.pop(context);
 
-              // Reset session to clean up state
-              context.read<SessionBloc>().add(const SessionResetRequested());
+              if (onExitGame != null) {
+                onExitGame!();
+                return;
+              }
 
-              // Navigate home
+              // Fallback when used standalone without SessionView
+              context.read<SessionBloc>().add(const SessionResetRequested());
               Navigator.of(
                 context,
               ).pushNamedAndRemoveUntil('/home', (r) => false);

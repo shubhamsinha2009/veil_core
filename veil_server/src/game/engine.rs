@@ -258,6 +258,17 @@ impl Game {
         {
             self.advance_turn();
         }
+        if self.phase == Phase::Challenging
+            && self.last_move.is_some()
+            && !self.turn_order.is_empty()
+            && (self.check_all_passed()
+                || self
+                    .last_move
+                    .as_ref()
+                    .is_some_and(|m| m.player_id == self.active_player_id()))
+        {
+            self.resolve_all_passed();
+        }
     }
 
     pub fn start(&mut self) -> Result<(), GameError> {
@@ -404,6 +415,9 @@ impl Game {
             .last_move
             .as_ref()
             .ok_or(GameError::NothingToChallenge)?;
+        if last.player_id == challenger_id {
+            return Err(GameError::CannotChallengeNow);
+        }
 
         let is_bluff = last
             .actual_cards
@@ -501,23 +515,7 @@ impl Game {
         };
 
         if self.check_all_passed() {
-            let last_mover_id = self.last_move.as_ref().map(|m| m.player_id.clone());
-            self.record_previous_bluff_success();
-
-            // Pile is discarded when everyone passes
-            self.discarded_count += self.pile.len();
-            self.reset_round();
-            self.set_event("pileDiscarded", None, 0);
-            self.add_to_log("Everyone passed. Pile discarded.");
-
-            if let Some(mover_id) = last_mover_id {
-                // Deferred win check (#40 fix): if last mover reached 0 cards and everyone passed
-                if self.player(&mover_id).is_some_and(|p| p.hand.is_empty()) {
-                    self.finish_game(&mover_id);
-                    return Ok(());
-                }
-                self.set_turn(&mover_id);
-            }
+            self.resolve_all_passed();
         } else {
             self.set_event("passed", Some(player_id), 0);
             self.add_to_log(format!("{player_name} passed"));
@@ -525,6 +523,26 @@ impl Game {
         }
 
         Ok(())
+    }
+
+    fn resolve_all_passed(&mut self) {
+        let last_mover_id = self.last_move.as_ref().map(|m| m.player_id.clone());
+        self.record_previous_bluff_success();
+
+        // Pile is discarded when everyone passes
+        self.discarded_count += self.pile.len();
+        self.reset_round();
+        self.set_event("pileDiscarded", None, 0);
+        self.add_to_log("Everyone passed. Pile discarded.");
+
+        if let Some(mover_id) = last_mover_id {
+            // Deferred win check (#40 fix): if last mover reached 0 cards and everyone passed
+            if self.player(&mover_id).is_some_and(|p| p.hand.is_empty()) {
+                self.finish_game(&mover_id);
+                return;
+            }
+            self.set_turn(&mover_id);
+        }
     }
 
     pub fn handle_turn_timeout(&mut self) -> bool {
@@ -976,5 +994,47 @@ mod tests {
         assert_eq!(g.phase, Phase::Thinking);
         // set_turn("p1") should skip disconnected p1 and land on p2
         assert_ne!(g.active_player_id(), "p1");
+    }
+
+    #[test]
+    fn challenge_rejects_self_challenge() {
+        let mut g = Game::new(5);
+        g.add_player("p1", "P1", "").unwrap();
+        g.add_player("p2", "P2", "").unwrap();
+        g.start().unwrap();
+        g.turn_order = vec!["p1".into(), "p2".into()];
+        g.set_turn("p1");
+        let c1 = g.player("p1").unwrap().hand[0].id.clone();
+        g.play_cards("p1", &[c1], Rank::Ace).unwrap();
+
+        // Force active turn back onto mover p1 while still in Challenging
+        g.set_turn("p1");
+        let res = g.challenge("p1");
+        assert!(matches!(res, Err(GameError::CannotChallengeNow)));
+    }
+
+    #[test]
+    fn remove_player_resolves_pass_cycle_when_remaining_opponents_passed() {
+        let mut g = Game::new(5);
+        g.add_player("p1", "P1", "").unwrap();
+        g.add_player("p2", "P2", "").unwrap();
+        g.add_player("p3", "P3", "").unwrap();
+        g.start().unwrap();
+        g.turn_order = vec!["p1".into(), "p2".into(), "p3".into()];
+        g.set_turn("p1");
+        let c1 = g.player("p1").unwrap().hand[0].id.clone();
+        g.play_cards("p1", &[c1], Rank::King).unwrap();
+
+        // p2 passes, leaving p3 as the only remaining opponent
+        g.pass("p2").unwrap();
+        assert_eq!(g.phase, Phase::Challenging);
+        assert_eq!(g.active_player_id(), "p3");
+
+        // p3 is removed -> all remaining opponents passed -> pile discarded, p1 starts Thinking
+        g.remove_player("p3");
+        assert_eq!(g.phase, Phase::Thinking);
+        assert_eq!(g.active_player_id(), "p1");
+        assert!(g.pile.is_empty());
+        assert!(g.last_move.is_none());
     }
 }

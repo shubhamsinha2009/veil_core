@@ -158,6 +158,37 @@ void main() {
     );
 
     blocTest<HomeBloc, HomeState>(
+      'does not mark finished session as hasActiveSession',
+      build: () {
+        when(() => mockSessionHandler.currentSessionState).thenReturn(
+          SessionState.initial().copyWith(
+            roomId: '123',
+            currentPhase: SessionPhase.thinking,
+          ),
+        );
+        return HomeBloc(
+          sessionHandler: mockSessionHandler,
+          systemStatusService: mockStatusService,
+          audioService: mockAudioService,
+          greetingService: mockGreetingService,
+        );
+      },
+      act: (_) => sessionController.add(
+        SessionState.initial().copyWith(
+          roomId: '123',
+          currentPhase: SessionPhase.finished,
+        ),
+      ),
+      expect: () => [
+        isA<HomeState>().having(
+          (s) => s.hasActiveSession,
+          'hasActiveSession',
+          false,
+        ),
+      ],
+    );
+
+    blocTest<HomeBloc, HomeState>(
       'Logic: Refill coins triggers handler and emits snackbar',
       build: () => HomeBloc(
         sessionHandler: mockSessionHandler,

@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/config/feature_flags.dart';
 import '../../../../core/engine/data/handlers/websocket_session_handler.dart';
+import '../../../../core/engine/domain/models/session_enums.dart';
 import '../../../../core/services/system_status_service.dart';
 import '../../../../core/services/audio/audio_service_interface.dart';
 import '../../../../core/services/services.dart';
@@ -64,7 +67,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   static bool _checkActiveSession(SessionState session) {
-    return session.roomId != '0' && session.roomId != '000';
+    return session.roomId != '0' &&
+        session.roomId != '000' &&
+        session.roomId.isNotEmpty &&
+        session.currentPhase != SessionPhase.finished;
   }
 
   @override
@@ -128,8 +134,35 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     HomeRejoinGameConfirmed event,
     Emitter<HomeState> emit,
   ) async {
-    final phase = _sessionHandler.currentSessionState.currentPhase;
-    if (phase == SessionPhase.lobby) {
+    try {
+      if (_sessionHandler.connectionStatus != ConnectionStatus.connected) {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user != null) {
+          final token = await user.getIdToken();
+          if (token != null) {
+            await _sessionHandler.connect(
+              AppConfig.instance.serverUrl,
+              token,
+            );
+          }
+        }
+      }
+    } catch (e) {
+      AppLogger.warning('Reconnect check before rejoin failed: $e');
+    }
+
+    final current = _sessionHandler.currentSessionState;
+    if (!_checkActiveSession(current)) {
+      _sessionHandler.resetGameSession();
+      emit(state.copyWith(hasActiveSession: false));
+      _emitEffect(
+        emit,
+        HomeShowSnackBar('Previous match has already ended.'),
+      );
+      return;
+    }
+
+    if (current.currentPhase == SessionPhase.lobby) {
       _emitEffect(emit, HomeNavigateTo('/lobby'));
     } else {
       _emitEffect(
