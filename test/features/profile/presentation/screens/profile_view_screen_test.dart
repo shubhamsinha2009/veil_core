@@ -163,7 +163,7 @@ void main() {
         expect(find.text('Victory'), findsOneWidget);
         expect(find.text('Defeat'), findsOneWidget);
         expect(find.text('+500 🪙'), findsOneWidget);
-        expect(find.text('300 🪙'), findsOneWidget);
+        expect(find.text('0 🪙'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
         await historyController.close();

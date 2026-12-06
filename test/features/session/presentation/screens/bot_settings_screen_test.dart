@@ -42,14 +42,12 @@ void main() {
         expect(find.text('10s'), findsOneWidget);
 
         expect(find.text('Personalities in this Match'), findsOneWidget);
-        expect(find.text('Conservative'), findsOneWidget);
-        expect(find.text('Rahul'), findsOneWidget);
-        expect(find.text('Aggressive'), findsOneWidget);
-        expect(find.text('Priya'), findsOneWidget);
-        expect(find.text('The Ghost'), findsOneWidget);
-        expect(find.text('Soniya'), findsOneWidget);
-        expect(find.text('Balanced'), findsOneWidget);
-        expect(find.text('Amit'), findsOneWidget);
+        expect(find.text('Rahul (Conservative)'), findsOneWidget);
+        expect(find.text('Priya (Aggressive)'), findsOneWidget);
+        expect(find.text('Soniya (The Ghost)'), findsOneWidget);
+        await tester.ensureVisible(find.text('Amit (Balanced)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Amit (Balanced)'), findsOneWidget);
         expect(find.text('START BATTLE'), findsOneWidget);
       },
     );

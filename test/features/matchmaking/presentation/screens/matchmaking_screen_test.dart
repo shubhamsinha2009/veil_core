@@ -139,8 +139,7 @@ void main() {
         expect(find.byType(MatchmakingScreen), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.close));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
 
         verify(
           () => UiTestHarness.webSocketSessionHandler.cancelMatchmaking(),

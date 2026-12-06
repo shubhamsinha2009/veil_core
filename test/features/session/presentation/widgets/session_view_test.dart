@@ -173,7 +173,7 @@ void main() {
         verify(
           () => mockSessionBloc.add(const SessionResetRequested()),
         ).called(1);
-        expect(find.text('Matchmaking Route'), findsOneWidget);
+        expect(find.text('Bot Settings Route'), findsOneWidget);
       },
     );
 

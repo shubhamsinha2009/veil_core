@@ -89,7 +89,7 @@ void main() {
         expect(find.text('ROOM42'), findsOneWidget);
         expect(find.text('PARTICIPANTS (1/10)'), findsOneWidget);
         expect(find.byType(ParticipantAvatar), findsOneWidget);
-        expect(find.text('You'), findsOneWidget);
+        expect(find.text('You'), findsNWidgets(2));
         expect(find.text('(You)'), findsOneWidget);
         expect(find.text('Waiting for players...'), findsOneWidget);
         expect(find.byType(PrimaryButton), findsNothing);
@@ -277,8 +277,7 @@ void main() {
       expect(find.byType(LobbyScreen), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.arrow_back));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
 
       verify(() => testWebSocketSessionHandler.leaveRoom('ROOM42')).called(1);
       expect(find.byType(LobbyScreen), findsNothing);

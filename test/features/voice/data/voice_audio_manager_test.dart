@@ -70,6 +70,7 @@ void main() {
               'encodings': <dynamic>[],
               'codecs': <dynamic>[],
               'headerExtensions': <dynamic>[],
+              'rtcp': <String, dynamic>{'cname': '', 'reducedSize': false},
             },
             'track': <String, dynamic>{
               'id': 'track-1',

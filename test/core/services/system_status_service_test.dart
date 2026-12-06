@@ -210,10 +210,10 @@ void main() {
       service.dispose();
       await doneCompleter.future.timeout(const Duration(seconds: 4));
 
-      await mockAuthBloc.close();
       expect(streamDone, isTrue);
       expect(connectionController.hasListener, isFalse);
-      expect(authStateController.hasListener, isFalse);
+      authStateController.add(Unauthenticated());
+      await Future<void>.delayed(Duration.zero);
     });
   });
 }

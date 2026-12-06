@@ -225,6 +225,8 @@ void main() {
           250,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(deleteTile);
+        await tester.pumpAndSettle();
         await tester.tap(deleteTile);
         await tester.pumpAndSettle();
 
