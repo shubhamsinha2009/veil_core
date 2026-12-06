@@ -84,7 +84,9 @@ class SessionView extends StatelessWidget {
     }
 
     final roomId = state.engineState.roomId;
-    if (roomId.startsWith('pub_') || roomId == 'online') {
+    if (roomId.startsWith('match_') ||
+        roomId.startsWith('pub_') ||
+        roomId == 'online') {
       return '/matchmaking';
     }
 
@@ -120,6 +122,7 @@ class SessionView extends StatelessWidget {
                       child: SessionTopBar(
                         state: visualState,
                         onChatTap: onToggleChat,
+                        onExitGame: () => navigation.leaveGame('/home'),
                       ),
                     ),
 

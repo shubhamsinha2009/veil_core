@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/di/service_locator.dart' as di;
+import '../../../../core/engine/domain/models/session_state.dart';
 import '../bloc/session_bloc.dart';
 import '../bloc/session_event.dart';
 import '../bloc/session_state.dart';
@@ -80,6 +81,10 @@ class SessionBottomControls extends StatelessWidget {
     final hasSelection = selectionCount > 0;
     final isMyTurn = state.isMyTurn;
     final isRoundSet = state.isRoundSet;
+    final isChallengingPhase =
+        state.engineState.currentPhase == SessionPhase.challenging;
+    final canPass = isMyTurn && isRoundSet && isChallengingPhase;
+    final canChallenge = isMyTurn && isRoundSet && isChallengingPhase;
     final canSubmit = state.canSubmit;
 
     return Container(
@@ -131,17 +136,17 @@ class SessionBottomControls extends StatelessWidget {
                 child: SizedBox(
                   height: 52,
                   child: OutlinedButton(
-                    onPressed: isMyTurn
+                    onPressed: canPass
                         ? () => bloc.add(TurnPassRequested())
                         : null,
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(
-                        color: isMyTurn
+                        color: canPass
                             ? const Color(0xFF4CAF50)
                             : Colors.white24,
-                        width: isMyTurn ? 1.5 : 1,
+                        width: canPass ? 1.5 : 1,
                       ),
-                      backgroundColor: isMyTurn
+                      backgroundColor: canPass
                           ? const Color(0xFF4CAF50).withValues(alpha: 0.1)
                           : null,
                       shape: RoundedRectangleBorder(
@@ -151,7 +156,7 @@ class SessionBottomControls extends StatelessWidget {
                     child: Text(
                       "PASS",
                       style: TextStyle(
-                        color: isMyTurn
+                        color: canPass
                             ? const Color(0xFF4CAF50)
                             : Colors.white54,
                         fontWeight: FontWeight.w900,
@@ -203,11 +208,11 @@ class SessionBottomControls extends StatelessWidget {
                 child: SizedBox(
                   height: 52,
                   child: ElevatedButton(
-                    onPressed: (isRoundSet && isMyTurn)
+                    onPressed: canChallenge
                         ? () => _handleChallengePressed(context, bloc)
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: (isRoundSet && isMyTurn)
+                      backgroundColor: canChallenge
                           ? const Color(0xFFD32F2F)
                           : const Color(0xFF1E1E1E),
                       shape: RoundedRectangleBorder(
@@ -218,7 +223,7 @@ class SessionBottomControls extends StatelessWidget {
                     child: Text(
                       "BLUFF",
                       style: TextStyle(
-                        color: (isRoundSet && isMyTurn)
+                        color: canChallenge
                             ? Colors.white
                             : Colors.white10,
                         fontWeight: FontWeight.bold,

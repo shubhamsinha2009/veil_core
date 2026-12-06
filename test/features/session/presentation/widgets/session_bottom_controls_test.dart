@@ -80,13 +80,14 @@ void main() {
     });
 
     testWidgets(
-      'enables PASS and disables PLAY and BLUFF on my turn with no selection or round',
+      'disables PASS, PLAY, and BLUFF on my turn when starting a new round (lastMove == null)',
       (tester) async {
         final state = makeSessionBlocState(
           activeParticipantId: 'me',
           selectedUnitIds: const [],
           stagedRank: null,
           lastMove: null,
+          currentPhase: SessionPhase.thinking,
         );
 
         await tester.pumpWidget(buildSubject(state, GlobalKey()));
@@ -113,14 +114,76 @@ void main() {
           ),
         );
 
-        expect(passBtn.onPressed, isNotNull);
+        expect(passBtn.onPressed, isNull);
         expect(playBtn.onPressed, isNull);
         expect(bluffBtn.onPressed, isNull);
+      },
+    );
+
+    testWidgets(
+      'enables PASS and BLUFF in SessionPhase.challenging and disables them in SessionPhase.revealing',
+      (tester) async {
+        final challengingState = makeSessionBlocState(
+          activeParticipantId: 'me',
+          currentPhase: SessionPhase.challenging,
+          lastMove: const GameMove(
+            playerId: 'p2',
+            declaredRank: UnitRank.ace,
+            actualUnits: [],
+          ),
+        );
+
+        await tester.pumpWidget(buildSubject(challengingState, GlobalKey()));
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final passBtn = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text('PASS'),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        final bluffBtn = tester.widget<ElevatedButton>(
+          find.ancestor(
+            of: find.text('BLUFF'),
+            matching: find.byType(ElevatedButton),
+          ),
+        );
+
+        expect(passBtn.onPressed, isNotNull);
+        expect(bluffBtn.onPressed, isNotNull);
 
         await tester.tap(find.text('PASS'));
         await tester.pump();
-
         verify(() => mockSessionBloc.add(TurnPassRequested())).called(1);
+
+        final revealingState = makeSessionBlocState(
+          activeParticipantId: 'me',
+          currentPhase: SessionPhase.revealing,
+          lastMove: const GameMove(
+            playerId: 'p2',
+            declaredRank: UnitRank.ace,
+            actualUnits: [],
+          ),
+        );
+
+        await tester.pumpWidget(buildSubject(revealingState, GlobalKey()));
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final revealingPassBtn = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text('PASS'),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        final revealingBluffBtn = tester.widget<ElevatedButton>(
+          find.ancestor(
+            of: find.text('BLUFF'),
+            matching: find.byType(ElevatedButton),
+          ),
+        );
+
+        expect(revealingPassBtn.onPressed, isNull);
+        expect(revealingBluffBtn.onPressed, isNull);
       },
     );
 
@@ -185,6 +248,7 @@ void main() {
         ).thenReturn(false);
         final state = makeSessionBlocState(
           activeParticipantId: 'me',
+          currentPhase: SessionPhase.challenging,
           selectedUnitIds: const ['u1', 'u2', 'u3'],
           lastMove: GameMove(
             playerId: 'p2',

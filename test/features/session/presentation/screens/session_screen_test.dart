@@ -151,6 +151,64 @@ void main() {
     );
 
     testWidgets(
+      'PLAY AGAIN routes to /matchmaking for match_ public online rooms (#149)',
+      (tester) async {
+        setPhoneViewport(tester);
+        final finishedState = makeSessionBlocState(
+          roomId: 'match_12345',
+          currentPhase: SessionPhase.finished,
+          winnerId: 'me',
+        );
+        whenListen(
+          mockSessionBloc,
+          sessionController.stream,
+          initialState: finishedState,
+        );
+
+        await tester.pumpWidget(
+          wrapSessionTestApp(
+            sessionBloc: mockSessionBloc,
+            notificationBloc: mockNotificationBloc,
+            routes: {
+              '/home': (_) => const Scaffold(body: Text('Home Route')),
+              '/matchmaking': (_) =>
+                  const Scaffold(body: Text('Matchmaking Route')),
+              '/session': (_) => const SessionScreen(),
+            },
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    '/session',
+                    arguments: {'useWebSocket': true},
+                  ),
+                  child: const Text('Go Session'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Go Session'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1300));
+
+        await tester.ensureVisible(find.text('PLAY AGAIN'));
+        await tester.tap(find.text('PLAY AGAIN'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        verify(() => testWebSocketSessionHandler.leaveRoom('')).called(1);
+        verify(
+          () => mockSessionBloc.add(const SessionResetRequested()),
+        ).called(1);
+        expect(find.text('Matchmaking Route'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'toggles chat and emoji overlays with mutual exclusion when enableGameChat is true',
       (tester) async {
         setPhoneViewport(tester);
