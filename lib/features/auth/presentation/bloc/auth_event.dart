@@ -14,6 +14,10 @@ class AuthSilentSignInRequested extends AuthEvent {}
 
 class GoogleSignInRequested extends AuthEvent {}
 
+class GuestSignInRequested extends AuthEvent {}
+
+class LinkGoogleAccountRequested extends AuthEvent {}
+
 class SignOutRequested extends AuthEvent {}
 
 class DeleteAccountRequested extends AuthEvent {}

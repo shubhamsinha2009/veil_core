@@ -14,7 +14,8 @@ import '../../../../core/engine/domain/models/room_event.dart';
 import '../../../../core/config/app_config.dart';
 
 class JoinRoomScreen extends StatefulWidget {
-  const JoinRoomScreen({super.key});
+  final String? initialCode;
+  const JoinRoomScreen({super.key, this.initialCode});
 
   @override
   State<JoinRoomScreen> createState() => _JoinRoomScreenState();
@@ -26,6 +27,18 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   bool _isJoining = false;
   bool _isSpectator = false;
   StreamSubscription? _roomEventSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialCode?.trim().toUpperCase();
+    if (initial != null && initial.isNotEmpty) {
+      _codeController.text = initial;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleJoinRoom();
+      });
+    }
+  }
 
   @override
   void dispose() {

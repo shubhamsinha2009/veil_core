@@ -121,11 +121,31 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 Icons.copy,
                                 color: AppColors.primaryDim,
                               ),
+                              tooltip: 'Copy room code',
                               onPressed: () {
                                 Clipboard.setData(ClipboardData(text: roomId));
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text('Room code copied!'),
+                                  ),
+                                );
+                              },
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.share,
+                                color: AppColors.primary,
+                              ),
+                              tooltip: 'Share invite link',
+                              onPressed: () {
+                                final link =
+                                    'https://bluffzone.duckdns.org/join/$roomId';
+                                Clipboard.setData(ClipboardData(text: link));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Invite link copied! Share on WhatsApp or Discord.',
+                                    ),
                                   ),
                                 );
                               },

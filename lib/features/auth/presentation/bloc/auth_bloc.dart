@@ -26,6 +26,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
        super(AuthInitial()) {
     on<AuthCheckRequested>(_onAuthCheckRequested);
     on<GoogleSignInRequested>(_onGoogleSignInRequested);
+    on<GuestSignInRequested>(_onGuestSignInRequested);
+    on<LinkGoogleAccountRequested>(_onLinkGoogleAccountRequested);
     on<SignOutRequested>(_onSignOutRequested);
     on<DeleteAccountRequested>(_onDeleteAccountRequested);
     on<AuthSilentSignInRequested>(_onAuthSilentSignInRequested);
@@ -95,6 +97,50 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           );
       }
       emit(AuthFailure(failure));
+    } catch (e) {
+      emit(AuthFailure(f.UnknownFailure(ErrorMessages.getFromException(e))));
+    }
+  }
+
+  Future<void> _onGuestSignInRequested(
+    GuestSignInRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(AuthLoading());
+    try {
+      final userCredential = await _authRepository.signInAnonymously();
+      if (userCredential.user != null) {
+        await _userRepository.syncUser(userCredential.user!);
+        emit(Authenticated(userCredential.user!));
+      } else {
+        emit(
+          const AuthFailure(
+            f.AuthFailure('Guest sign-in failed. Please try again.'),
+          ),
+        );
+      }
+    } catch (e) {
+      emit(AuthFailure(f.UnknownFailure(ErrorMessages.getFromException(e))));
+    }
+  }
+
+  Future<void> _onLinkGoogleAccountRequested(
+    LinkGoogleAccountRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(AuthLoading());
+    try {
+      final userCredential = await _authRepository.linkWithGoogle();
+      if (userCredential.user != null) {
+        await _userRepository.syncUser(userCredential.user!);
+        emit(Authenticated(userCredential.user!));
+      } else {
+        emit(
+          const AuthFailure(
+            f.AuthFailure('Account linking failed. Please try again.'),
+          ),
+        );
+      }
     } catch (e) {
       emit(AuthFailure(f.UnknownFailure(ErrorMessages.getFromException(e))));
     }

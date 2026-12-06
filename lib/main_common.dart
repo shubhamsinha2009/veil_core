@@ -323,6 +323,7 @@ class BluffApp extends StatelessWidget {
               // LobbyScreen is now self-sufficient via Bloc
               // AppRouter.lobby is already handled in AppRouter.routes
             },
+            onGenerateRoute: AppRouter.onGenerateRoute,
           );
         },
       ),
