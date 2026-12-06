@@ -29,9 +29,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   double _bootAmount = 100;
   bool _voiceChat = true;
   bool _spectatorMode = false;
-  bool _isPrivate = true; // Default to private based on flow
   bool _isCreating = false;
-  bool _isNavigating = false;
   StreamSubscription? _roomEventSubscription;
 
   @override
@@ -43,14 +41,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   }
 
   Future<void> _handleCreateRoom() async {
-    if (!_isPrivate) {
-      if (_isNavigating) return;
-      setState(() => _isNavigating = true);
-      await Navigator.pushNamed(context, '/matchmaking');
-      if (mounted) setState(() => _isNavigating = false);
-      return;
-    }
-
     final authState = context.read<AuthBloc>().state;
     final userCoins = authState is Authenticated
         ? (authState.stats?.coins ?? 0)
@@ -68,24 +58,47 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     setState(() => _isCreating = true);
 
     try {
-      // 1. Get Token
-      final user = FirebaseAuth.instance.currentUser;
-      final token = user != null
-          ? await user.getIdToken()
-          : 'mock_token_${DateTime.now().millisecondsSinceEpoch}';
+      // 1. Get Token (sign in anonymously if unauthenticated)
+      var user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        final cred = await di.sl.authRepository.signInAnonymously();
+        user = cred.user;
+      }
+      final token = await user?.getIdToken();
+      if (token == null || token.isEmpty) {
+        throw Exception('Please sign in before creating a room.');
+      }
 
       // 2. Connect
       final handler =
           di.sl.createSessionHandler(online: true) as WebSocketSessionHandler;
       await handler.connect(
         AppConfig.instance.serverUrl,
-        token!,
+        token,
         displayName: user?.displayName,
-      ); // 3. Update Bloc
+      );
+      // 3. Update Bloc
       if (!mounted) return;
       context.read<SessionBloc>().add(SessionHandlerSwapped(handler));
 
-      // 4. Create Room
+      // 4. Subscribe before sending so RoomCreated/RoomError cannot be missed
+      await _roomEventSubscription?.cancel();
+      _roomEventSubscription = handler.roomEventStream.listen((event) {
+        if (event is RoomCreated) {
+          if (mounted) {
+            Navigator.pushReplacementNamed(context, '/lobby');
+          }
+        } else if (event is RoomError) {
+          if (mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('Error: ${event.message}')));
+            setState(() => _isCreating = false);
+          }
+        }
+      });
+
+      // 5. Create Room
       await handler.createPrivateRoom(
         roomName: _nameController.text,
         password: _passwordController.text.isEmpty
@@ -96,15 +109,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         voiceChat: _voiceChat,
         spectatorMode: _spectatorMode,
       );
-
-      // 5. Listen for success - store subscription
-      _roomEventSubscription = handler.roomEventStream.listen((event) {
-        if (event is RoomCreated) {
-          if (mounted) {
-            Navigator.pushReplacementNamed(context, '/lobby');
-          }
-        }
-      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -218,32 +222,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     ),
                     SizedBox(height: Responsive.h(AppDimens.paddingL)),
 
-                    // Room Type
-                    Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _isPrivate = false),
-                            child: _buildRoomTypeOption(
-                              'Public Match',
-                              !_isPrivate,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: Responsive.w(AppDimens.paddingM)),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _isPrivate = true),
-                            child: _buildRoomTypeOption(
-                              'Private Room',
-                              _isPrivate,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: Responsive.h(AppDimens.paddingL)),
-
                     // Room Name Input
                     Text(
                       'ROOM NAME',
@@ -332,9 +310,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       ],
                     ),
 
-                    // Boot Amount (Private Only)
-                    if (_isPrivate) ...[
-                      SizedBox(height: Responsive.h(AppDimens.paddingXL)),
+                    // Boot Amount
+                    SizedBox(height: Responsive.h(AppDimens.paddingXL)),
                       const Text(
                         'BOOT AMOUNT (COINS)',
                         style: TextStyle(
@@ -382,7 +359,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                           ),
                         ],
                       ),
-                    ],
 
                     SizedBox(height: Responsive.h(AppDimens.paddingXL)),
 
@@ -431,25 +407,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRoomTypeOption(String label, bool isSelected) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: isSelected ? AppColors.primary : AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(AppDimens.radiusM),
-        border: isSelected ? null : Border.all(color: AppColors.divider),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        style: TextStyle(
-          color: isSelected ? Colors.black : AppColors.textSecondary,
-          fontWeight: FontWeight.bold,
         ),
       ),
     );

@@ -24,7 +24,7 @@ void main() {
 
   group('CreateRoomScreen', () {
     testWidgets(
-      'switching to Public Match hides boot amount and navigates to /matchmaking on submit',
+      'renders private room configuration without Public Match toggle',
       (tester) async {
         UiTestHarness.setTestScreenSize(tester);
 
@@ -32,17 +32,8 @@ void main() {
           UiTestHarness.wrapWithApp(child: const CreateRoomScreen()),
         );
 
+        expect(find.text('Public Match'), findsNothing);
         expect(find.text('BOOT AMOUNT (COINS)'), findsOneWidget);
-
-        await tester.tap(find.text('Public Match'));
-        await tester.pump();
-
-        expect(find.text('BOOT AMOUNT (COINS)'), findsNothing);
-
-        await tester.tap(find.byType(PrimaryButton));
-        await tester.pumpAndSettle();
-
-        expect(find.text('ROUTE:/matchmaking'), findsOneWidget);
       },
     );
 

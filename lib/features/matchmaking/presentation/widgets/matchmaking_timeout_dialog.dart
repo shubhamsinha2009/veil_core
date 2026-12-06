@@ -83,13 +83,13 @@ class _MatchmakingTimeoutDialogState extends State<MatchmakingTimeoutDialog> {
       actions: [
         TextButton(
           onPressed: () {
-            Navigator.pop(context); // Close dialog
             widget.bloc.add(CancelMatchmaking());
+            Navigator.pop(context, true); // Close dialog and signal leave
           },
           child: Text('Leave', style: TextStyle(color: widget.palette.danger)),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.pop(context, false),
           child: Text('Wait', style: TextStyle(color: widget.palette.primary)),
         ),
       ],

@@ -1301,7 +1301,12 @@ impl Manager {
         if let Err(e) = room.join(rc).await {
             client.state.lock().await.current_room = None;
             self.player_rooms.write().await.remove(uid);
-            self.send_error(client, err_code::ROOM_FULL, &e);
+            let code = if e.to_lowercase().contains("full") {
+                err_code::ROOM_FULL
+            } else {
+                err_code::ACCESS_DENIED
+            };
+            self.send_error(client, code, &e);
             return;
         }
 
