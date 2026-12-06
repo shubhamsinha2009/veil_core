@@ -4,7 +4,6 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:veil_core/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:veil_core/features/auth/presentation/bloc/auth_event.dart';
 import 'package:veil_core/features/auth/presentation/bloc/auth_state.dart';
 import 'package:veil_core/features/auth/presentation/screens/intro_screen.dart';

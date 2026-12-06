@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:veil_core/core/error/failure.dart' as core_failure;
 import 'package:veil_core/core/notifications/bloc/app_notification_event.dart';
-import 'package:veil_core/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:veil_core/features/auth/presentation/bloc/auth_event.dart';
 import 'package:veil_core/features/auth/presentation/bloc/auth_state.dart';
 import 'package:veil_core/features/auth/presentation/screens/intro_screen.dart';

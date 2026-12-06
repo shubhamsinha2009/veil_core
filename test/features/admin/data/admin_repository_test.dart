@@ -63,7 +63,7 @@ void main() {
   setUpAll(() async {
     registerFallbackValue(FakeFirebaseApp());
 
-    previousHttpOverrides = HttpOverrides.global;
+    previousHttpOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
 
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -109,10 +109,8 @@ void main() {
     FirebasePlatform.instance = firebasePlatform;
 
     when(
-      () => firebaseAuthPlatform.delegateFor(
-        app: any(named: 'app'),
-        persistence: any(named: 'persistence'),
-      ),
+      // ignore: invalid_use_of_protected_member
+      () => firebaseAuthPlatform.delegateFor(app: any(named: 'app')),
     ).thenReturn(firebaseAuthPlatform);
     when(() => firebaseAuthPlatform.currentUser).thenReturn(null);
     when(
@@ -140,7 +138,7 @@ void main() {
     when(() => user.email).thenReturn('admin@example.com');
     when(() => user.photoURL).thenReturn(null);
     when(() => user.isAnonymous).thenReturn(false);
-    when(() => user.emailVerified).thenReturn(true);
+    when(() => user.isEmailVerified).thenReturn(true);
     when(() => user.metadata).thenReturn(FakeUserMetadata());
     when(() => user.getIdToken(any())).thenAnswer((_) async => token);
     return user;
