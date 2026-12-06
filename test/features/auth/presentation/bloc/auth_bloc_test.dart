@@ -108,11 +108,16 @@ void main() {
     blocTest<AuthBloc, AuthState>(
       'emits [AuthLoading, Unauthenticated] when SignOutRequested',
       build: () {
+        when(() => mockSessionRepository.disconnect()).thenAnswer((_) async {});
         when(() => mockAuthRepository.signOut()).thenAnswer((_) async {});
         return authBloc;
       },
       act: (bloc) => bloc.add(SignOutRequested()),
       expect: () => [isA<AuthLoading>(), isA<Unauthenticated>()],
+      verify: (_) {
+        verify(() => mockSessionRepository.disconnect()).called(1);
+        verify(() => mockAuthRepository.signOut()).called(1);
+      },
     );
 
     blocTest<AuthBloc, AuthState>(

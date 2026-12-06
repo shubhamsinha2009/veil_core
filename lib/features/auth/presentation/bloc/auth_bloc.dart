@@ -134,6 +134,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     emit(AuthLoading());
+    await _sessionRepository.disconnect();
     await _authRepository.signOut();
     emit(Unauthenticated());
   }

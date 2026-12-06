@@ -629,6 +629,28 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
     }
   }
 
+  /// Disconnects the active WebSocket connection and clears cached auth state.
+  Future<void> disconnect() async {
+    AppLogger.networkEvent(
+      '🔌 Disconnecting WebSocket and clearing auth cache...',
+    );
+    _cachedToken = null;
+    _lastTokenRefreshTime = null;
+    reconnectAttempts = 0;
+    isJoiningMatchmaking = false;
+    lastUrl = null;
+    _connectivityDebounceTimer?.cancel();
+    _connectivityDebounceTimer = null;
+    _reconnectScheduleTimer?.cancel();
+    _reconnectScheduleTimer = null;
+    if (connectionCompleter != null && !connectionCompleter!.isCompleted) {
+      connectionCompleter!.complete();
+    }
+    connectionCompleter = null;
+    _cleanupConnectionState();
+    updateConnectionStatus(ConnectionStatus.disconnected);
+  }
+
   /// Comprehensive cleanup of connection state
   /// Called before starting a fresh connection attempt (e.g., network switch)
   void _cleanupConnectionState() {

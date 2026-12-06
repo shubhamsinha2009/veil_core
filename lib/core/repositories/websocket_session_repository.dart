@@ -23,7 +23,8 @@ class WebSocketSessionRepository implements SessionRepository {
 
   @override
   Future<void> disconnect() async {
-    // Cannot dispose singleton handler
+    await _handler.disconnect();
+    _handler.resetGameSession();
   }
 
   @override
