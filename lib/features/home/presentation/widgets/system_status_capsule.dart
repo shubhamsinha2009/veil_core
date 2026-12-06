@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/config/app_config.dart';
+import '../../../../core/di/service_locator.dart' as di;
 import '../../../../core/theme/colors.dart';
 import '../../../../core/models/system_status.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../auth/presentation/bloc/auth_event.dart';
 import 'system_status_diagnostics_modal.dart';
 
 class SystemStatusCapsule extends StatelessWidget {
@@ -69,8 +74,42 @@ class SystemStatusCapsule extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) =>
-          SystemStatusDiagnosticsModal(status: status, palette: palette),
+      builder: (modalContext) => SystemStatusDiagnosticsModal(
+        status: status,
+        palette: palette,
+        onAction: () {
+          Navigator.pop(modalContext);
+          switch (status.type) {
+            case SystemStatusType.authIssue:
+              try {
+                context.read<AuthBloc>().add(AuthSilentSignInRequested());
+              } catch (_) {}
+              break;
+            case SystemStatusType.serverDown:
+            case SystemStatusType.reconnecting:
+            case SystemStatusType.failed:
+              final user = di.sl.authRepository.currentUser;
+              if (user != null) {
+                user.getIdToken(true).then((token) {
+                  if (token != null && token.isNotEmpty) {
+                    di.sl.webSocketSessionHandler.connect(
+                      AppConfig.instance.serverUrl,
+                      token,
+                      displayName: user.displayName,
+                    );
+                  }
+                });
+              }
+              di.sl.systemStatusService.refresh();
+              break;
+            case SystemStatusType.healthy:
+            case SystemStatusType.noInternet:
+            case SystemStatusType.syncing:
+              di.sl.systemStatusService.refresh();
+              break;
+          }
+        },
+      ),
     );
   }
 }

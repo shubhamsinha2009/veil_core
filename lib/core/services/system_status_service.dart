@@ -50,6 +50,9 @@ class SystemStatusService {
     _connectivityTimer = Timer(_currentPingInterval, _performPeriodicCheck);
   }
 
+  /// Triggers an immediate connectivity and server-status check.
+  Future<void> refresh() => _performPeriodicCheck();
+
   Future<void> _performPeriodicCheck() async {
     await _updateStatus();
     _scheduleNextPing();

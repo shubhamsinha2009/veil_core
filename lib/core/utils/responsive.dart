@@ -16,8 +16,8 @@ class Responsive {
     screenWidth = _mediaQueryData.size.width;
     screenHeight = _mediaQueryData.size.height;
 
-    _horizontalScale = screenWidth / _designWidth;
-    _verticalScale = screenHeight / _designHeight;
+    _horizontalScale = (screenWidth / _designWidth).clamp(0.85, 1.35);
+    _verticalScale = (screenHeight / _designHeight).clamp(0.80, 1.30);
   }
 
   // Width - scale horizontally
@@ -30,10 +30,9 @@ class Responsive {
     return px * _verticalScale;
   }
 
-  // Sp (Font size) - scale based on width but clamped or limited?
-  // Usually scale by width is safer for reading.
+  // Sp (Font size) - scale based on width and clamp for tablets
   static double sp(double px) {
-    return px * _horizontalScale; // Simplified scaling
+    return px * _horizontalScale.clamp(0.85, 1.25);
   }
 
   // Radius/Padding - usually width based

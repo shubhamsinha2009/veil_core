@@ -116,7 +116,7 @@ class SessionView extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final isCompactHeight = constraints.maxHeight < 640;
+                final isCompactHeight = constraints.maxHeight <= 680;
 
                 return Column(
                   children: [
