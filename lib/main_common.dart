@@ -28,6 +28,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
+import 'config/firebase_options_dev.dart' as dev_fb;
 import 'config/firebase_options_prod.dart' as prod;
 
 // Boot progress tracking for debugging production crashes
@@ -63,7 +64,9 @@ Future<void> mainCommon({required String env, required String appName}) async {
       }
 
       final config = AppConfig.instance;
-      final options = prod.DefaultFirebaseOptions.currentPlatform;
+      final options = config.isProduction
+          ? prod.DefaultFirebaseOptions.currentPlatform
+          : dev_fb.DefaultFirebaseOptions.currentPlatform;
 
       _bootStep = '2. Initializing Firebase';
       AppLogger.info('🚀 [STARTUP] $_bootStep...');

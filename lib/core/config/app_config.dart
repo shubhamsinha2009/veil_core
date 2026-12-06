@@ -429,6 +429,58 @@ class AppConfig {
     AppLogger.info('=======================');
   }
 
+  static const Map<String, String> _compileTimeDefines = {
+    'ENV': String.fromEnvironment('ENV'),
+    'APP_NAME': String.fromEnvironment('APP_NAME'),
+    'SERVER_URL': String.fromEnvironment('SERVER_URL'),
+    'API_URL': String.fromEnvironment('API_URL'),
+    'ADMIN_UIDS': String.fromEnvironment('ADMIN_UIDS'),
+    'PRIVACY_POLICY_URL': String.fromEnvironment('PRIVACY_POLICY_URL'),
+    'TERMS_URL': String.fromEnvironment('TERMS_URL'),
+    'DATA_USAGE_URL': String.fromEnvironment('DATA_USAGE_URL'),
+    'SUPPORT_EMAIL': String.fromEnvironment('SUPPORT_EMAIL'),
+    'GAME_RULES_URL': String.fromEnvironment('GAME_RULES_URL'),
+    'MAX_RECONNECT_ATTEMPTS': String.fromEnvironment('MAX_RECONNECT_ATTEMPTS'),
+    'RECONNECT_BASE_DELAY_MS': String.fromEnvironment(
+      'RECONNECT_BASE_DELAY_MS',
+    ),
+    'DEFAULT_THINKING_TIME_S': String.fromEnvironment(
+      'DEFAULT_THINKING_TIME_S',
+    ),
+    'DEFAULT_PLAYER_COUNT': String.fromEnvironment('DEFAULT_PLAYER_COUNT'),
+    'MAX_PLAYERS': String.fromEnvironment('MAX_PLAYERS'),
+    'VOICE_TIMEOUT_SECONDS': String.fromEnvironment('VOICE_TIMEOUT_SECONDS'),
+    'VOICE_SAMPLE_RATE': String.fromEnvironment('VOICE_SAMPLE_RATE'),
+    'MAX_ACTIONS_PER_SECOND': String.fromEnvironment('MAX_ACTIONS_PER_SECOND'),
+    'ANIMATION_DURATION_MS': String.fromEnvironment('ANIMATION_DURATION_MS'),
+    'CARD_DEAL_DELAY_MS': String.fromEnvironment('CARD_DEAL_DELAY_MS'),
+    'MATCHMAKING_DELAY_SECONDS': String.fromEnvironment(
+      'MATCHMAKING_DELAY_SECONDS',
+    ),
+    'ENABLE_LOGGING': String.fromEnvironment('ENABLE_LOGGING'),
+    'ENABLE_DEBUG_MODE': String.fromEnvironment('ENABLE_DEBUG_MODE'),
+    'ENABLE_VOICE_CHAT': String.fromEnvironment('ENABLE_VOICE_CHAT'),
+    'ENABLE_DAILY_CHALLENGES': String.fromEnvironment(
+      'ENABLE_DAILY_CHALLENGES',
+    ),
+    'ENABLE_TOURNAMENTS': String.fromEnvironment('ENABLE_TOURNAMENTS'),
+    'ENABLE_ADMIN_DASHBOARD': String.fromEnvironment('ENABLE_ADMIN_DASHBOARD'),
+    'ENABLE_PRIVATE_ROOMS': String.fromEnvironment('ENABLE_PRIVATE_ROOMS'),
+    'ENABLE_FRIENDS_MATCH': String.fromEnvironment('ENABLE_FRIENDS_MATCH'),
+    'ENABLE_FRIENDS_MATCH_OFFLINE': String.fromEnvironment(
+      'ENABLE_FRIENDS_MATCH_OFFLINE',
+    ),
+    'ENABLE_INNER_CIRCLE': String.fromEnvironment('ENABLE_INNER_CIRCLE'),
+    'ENABLE_GLOBAL_RANKINGS': String.fromEnvironment('ENABLE_GLOBAL_RANKINGS'),
+    'ENABLE_ELITE_DECKS': String.fromEnvironment('ENABLE_ELITE_DECKS'),
+    'ENABLE_GAME_CHAT': String.fromEnvironment('ENABLE_GAME_CHAT'),
+  };
+
+  static String? _getCompileTimeDefine(String envKey) {
+    final val = _compileTimeDefines[envKey];
+    return (val != null && val.isNotEmpty) ? val : null;
+  }
+
   int _getIntConfig(String rcKey, String envKey, int defaultValue) {
     // 1. Try .env
     final envFileValue = _safeGetEnv(envKey);
@@ -441,7 +493,10 @@ class AppConfig {
     }
 
     // 3. Try Environment Variable (Build Time)
-    return int.fromEnvironment(envKey, defaultValue: defaultValue);
+    final defineValue = _getCompileTimeDefine(envKey);
+    if (defineValue != null) return int.tryParse(defineValue) ?? defaultValue;
+
+    return defaultValue;
   }
 
   String _getStringConfig(String rcKey, String envKey, String defaultValue) {
@@ -457,7 +512,7 @@ class AppConfig {
     }
 
     // 3. Try Environment Variable (Build Time)
-    return String.fromEnvironment(envKey, defaultValue: defaultValue);
+    return _getCompileTimeDefine(envKey) ?? defaultValue;
   }
 
   bool _getBoolConfig(String rcKey, String envKey, bool defaultValue) {
@@ -472,8 +527,8 @@ class AppConfig {
     }
 
     // 3. Try Environment Variable (Build-time override)
-    final envValue = bool.fromEnvironment(envKey, defaultValue: false);
-    if (envValue) return true;
+    final defineValue = _getCompileTimeDefine(envKey);
+    if (defineValue != null) return defineValue.toLowerCase() == 'true';
 
     // 4. Fallback to default
     return defaultValue;
@@ -508,9 +563,9 @@ class AppConfig {
     }
 
     // 3. Try Environment Variable (Build Time)
-    final envValue = String.fromEnvironment(envKey, defaultValue: '');
-    if (envValue.isNotEmpty) {
-      return envValue
+    final defineValue = _getCompileTimeDefine(envKey);
+    if (defineValue != null) {
+      return defineValue
           .split(',')
           .map((s) => s.trim())
           .where((u) => u.isNotEmpty)
