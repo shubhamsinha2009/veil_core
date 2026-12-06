@@ -96,6 +96,7 @@ class NotificationService {
       sl.webSocketSessionHandler.setFcmToken(token);
     }
 
+    // ignore: deprecated_member_use
     _fcm.onTokenRefresh.listen((newToken) {
       AppLogger.info("FCM Token refreshed");
       sl.webSocketSessionHandler.setFcmToken(newToken);
