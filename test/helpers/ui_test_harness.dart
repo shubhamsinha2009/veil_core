@@ -40,8 +40,6 @@ import 'package:veil_core/core/theme/bloc/theme_bloc.dart';
 import 'package:veil_core/core/theme/bloc/theme_event.dart';
 import 'package:veil_core/core/theme/bloc/theme_state.dart';
 import 'package:veil_core/core/theme/colors.dart';
-import 'package:veil_core/features/admin/data/admin_repository.dart';
-import 'package:veil_core/features/admin/presentation/bloc/admin_bloc.dart';
 import 'package:veil_core/features/auth/domain/models/user_stats.dart';
 import 'package:veil_core/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:veil_core/features/auth/presentation/bloc/auth_event.dart';
@@ -74,8 +72,6 @@ class MockOnboardingRepository extends Mock implements OnboardingRepository {}
 class MockSessionRepository extends Mock implements SessionRepository {}
 
 class MockProfileRepository extends Mock implements ProfileRepository {}
-
-class MockAdminRepository extends Mock implements AdminRepository {}
 
 class MockStorageService extends Mock implements StorageService {}
 
@@ -116,9 +112,6 @@ class MockProfileBloc extends MockBloc<ProfileEvent, ProfileState>
 
 class MockChallengesBloc extends MockBloc<ChallengesEvent, ChallengesState>
     implements ChallengesBloc {}
-
-class MockAdminBloc extends MockBloc<AdminEvent, AdminState>
-    implements AdminBloc {}
 
 class MockVoiceBloc extends MockBloc<VoiceEvent, VoiceState>
     implements VoiceBloc {}
@@ -171,7 +164,6 @@ class UiTestHarness {
   static late final MockOnboardingRepository onboardingRepository;
   static late final MockSessionRepository sessionRepository;
   static late final MockProfileRepository profileRepository;
-  static late final MockAdminRepository adminRepository;
   static late final MockStorageService storageService;
   static late final MockAudioService audioService;
   static late final MockSystemStatusService systemStatusService;
@@ -222,7 +214,6 @@ class UiTestHarness {
       onboardingRepository = MockOnboardingRepository();
       sessionRepository = MockSessionRepository();
       profileRepository = MockProfileRepository();
-      adminRepository = MockAdminRepository();
       storageService = MockStorageService();
       audioService = MockAudioService();
       systemStatusService = MockSystemStatusService();
@@ -248,9 +239,6 @@ class UiTestHarness {
       } catch (_) {}
       try {
         sl.profileRepository = profileRepository;
-      } catch (_) {}
-      try {
-        sl.adminRepository = adminRepository;
       } catch (_) {}
       try {
         sl.storageService = storageService;
@@ -433,15 +421,10 @@ class UiTestHarness {
     launchedUrls.clear();
     setMockFirebaseUser(null);
 
-    AppConfig.instance.isAdmin = false;
-    AppConfig.instance.adminUids = <String>[];
-    AppConfig.instance.enableAdminDashboard = true;
     AppConfig.instance.enableVoiceChat = false;
     AppConfig.instance.enableDailyChallenges = false;
-    AppConfig.instance.enableTournaments = false;
     AppConfig.instance.enableInnerCircle = false;
     AppConfig.instance.enableGlobalRankings = false;
-    AppConfig.instance.enableEliteDecks = false;
     AppConfig.instance.enableGameChat = false;
 
     sl.webSocketSessionHandler = webSocketSessionHandler;
@@ -451,7 +434,6 @@ class UiTestHarness {
     reset(onboardingRepository);
     reset(sessionRepository);
     reset(profileRepository);
-    reset(adminRepository);
     reset(storageService);
     reset(audioService);
     reset(systemStatusService);
@@ -678,11 +660,9 @@ class UiTestHarness {
       '/join_room': (_) => routeStub('/join_room'),
       '/settings': (_) => routeStub('/settings'),
       '/rules': (_) => routeStub('/rules'),
-      '/deck': (_) => routeStub('/deck'),
       '/lobby': (_) => routeStub('/lobby'),
       '/session': (_) => routeStub('/session'),
       '/matchmaking': (_) => routeStub('/matchmaking'),
-      '/admin': (_) => routeStub('/admin'),
       '/sound_test': (_) => routeStub('/sound_test'),
       '/challenges': (_) => routeStub('/challenges'),
       '/offline_lobby': (_) => routeStub('/offline_lobby'),

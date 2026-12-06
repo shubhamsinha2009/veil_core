@@ -21,7 +21,6 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
   StreamSubscription? _errorSubscription;
   StreamSubscription? _roomEventSubscription;
   Timer? _waitTimer;
-  Timer? _timeoutTimer;
   int _lobbyCreatedAt = 0;
   bool _hasTriggeredTimeoutDialog = false;
 
@@ -91,7 +90,6 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
       if (_handler.connectionStatus == ConnectionStatus.connected) {
         AppLogger.info('🎲 [MatchmakingBloc] Joining matchmaking queue...');
         _handler.joinMatchmaking();
-        _startTimeoutTimer();
       }
 
       emit(state.copyWith(isConnecting: false));
@@ -219,15 +217,6 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
     });
   }
 
-  void _startTimeoutTimer() {
-    _timeoutTimer?.cancel();
-    _timeoutTimer = Timer(const Duration(seconds: 45), () {
-      if (!state.isMatchFound) {
-        // Handled via secondsRemaining logic for consistency
-      }
-    });
-  }
-
   void _onSyncLobbyCreatedAt(
     SyncLobbyCreatedAt event,
     Emitter<MatchmakingState> emit,
@@ -308,7 +297,6 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
 
   void _onMatchFound(MatchFound event, Emitter<MatchmakingState> emit) {
     AppLogger.info('✅ [MatchmakingBloc] Match found, canceling timers');
-    _timeoutTimer?.cancel();
     _waitTimer?.cancel();
     final nextState = state.copyWith(isMatchFound: true);
     _emitEffect(
@@ -348,7 +336,6 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
     _errorSubscription?.cancel();
     _roomEventSubscription?.cancel();
     _waitTimer?.cancel();
-    _timeoutTimer?.cancel();
     return super.close();
   }
 }

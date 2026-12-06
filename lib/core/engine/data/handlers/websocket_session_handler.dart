@@ -449,16 +449,6 @@ class WebSocketSessionHandler extends GameSessionHandler
     startHeartbeat();
     processMessageQueue();
 
-    final isAdmin = authData['isAdmin'] as bool? ?? false;
-    final playerId = (authData['playerId'] ?? authData['userId']) as String?;
-    if (playerId != null && playerId.isNotEmpty) {
-      try {
-        AppConfig.instance.setAdminStatus(isAdmin, playerId);
-      } catch (_) {
-        // AppConfig may not be initialized in isolated unit tests
-      }
-    }
-
     if (_fcmToken != null) {
       sendMessage({
         'type': 'UPDATE_FCM',

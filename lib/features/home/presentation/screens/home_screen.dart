@@ -7,7 +7,6 @@ import '../../../../core/notifications/widgets/app_notification_listener.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../auth/auth.dart';
 import '../../../social/social.dart';
-import '../../../collection/collection.dart';
 import '../../../settings/settings.dart';
 import '../widgets/coming_soon_modal.dart';
 import '../widgets/rejoin_game_dialog.dart';
@@ -121,9 +120,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             FriendsScreen(onBack: () => _goHome(context)),
                             LeaderboardScreen(onBack: () => _goHome(context)),
-                            DeckCollectionScreen(
-                              onBack: () => _goHome(context),
-                            ),
                             SettingsScreen(onBack: () => _goHome(context)),
                           ],
                         ),

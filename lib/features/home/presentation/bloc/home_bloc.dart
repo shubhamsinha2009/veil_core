@@ -234,17 +234,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       );
       return;
     }
-    if (event.index == 3 && !FeatureFlags.enableEliteDecks) {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Elite Deck Collection',
-          description: 'Explore and collect unique decks and cards.',
-          icon: Icons.shopping_bag_outlined,
-        ),
-      );
-      return;
-    }
 
     // Update Tab
     emit(state.copyWith(tabIndex: event.index));

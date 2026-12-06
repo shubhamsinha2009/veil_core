@@ -93,8 +93,6 @@ class AppConfig {
   // Development
   late final bool enableLogging;
   late final bool enableDebugMode;
-  late List<String> adminUids;
-  bool isAdmin = false;
 
   // Legal & Support
   late final String privacyPolicyUrl;
@@ -106,12 +104,9 @@ class AppConfig {
   // Feature Flags (From Remote Config / Server Override)
   late bool enableVoiceChat;
   late bool enableDailyChallenges;
-  late bool enableTournaments;
-  late bool enableAdminDashboard;
   late bool enablePrivateRooms;
   late bool enableInnerCircle;
   late bool enableGlobalRankings;
-  late bool enableEliteDecks;
   late bool enableGameChat;
 
   /// Update configuration from server-side /api/config response
@@ -128,14 +123,6 @@ class AppConfig {
         !isOverridden('ENABLE_DAILY_CHALLENGES')) {
       enableDailyChallenges = serverConfig['enableDailyChallenges'];
     }
-    if (serverConfig['enableTournaments'] is bool &&
-        !isOverridden('ENABLE_TOURNAMENTS')) {
-      enableTournaments = serverConfig['enableTournaments'];
-    }
-    if (serverConfig['enableAdminDashboard'] is bool &&
-        !isOverridden('ENABLE_ADMIN_DASHBOARD')) {
-      enableAdminDashboard = serverConfig['enableAdminDashboard'];
-    }
     if (serverConfig['enableGameChat'] is bool &&
         !isOverridden('ENABLE_GAME_CHAT')) {
       enableGameChat = serverConfig['enableGameChat'];
@@ -151,21 +138,6 @@ class AppConfig {
     if (serverConfig['enableGlobalRankings'] is bool &&
         !isOverridden('ENABLE_GLOBAL_RANKINGS')) {
       enableGlobalRankings = serverConfig['enableGlobalRankings'];
-    }
-    if (serverConfig['enableEliteDecks'] is bool &&
-        !isOverridden('ENABLE_ELITE_DECKS')) {
-      enableEliteDecks = serverConfig['enableEliteDecks'];
-    }
-  }
-
-  /// Manually override admin status for current user (usually from AUTH_OK websocket)
-  void setAdminStatus(bool isAdmin, String uid) {
-    this.isAdmin = isAdmin;
-    if (isAdmin) {
-      if (!adminUids.contains(uid)) {
-        adminUids = List<String>.from(adminUids)..add(uid);
-      }
-      enableAdminDashboard = true;
     }
   }
 
@@ -334,10 +306,6 @@ class AppConfig {
       defaultValue: kDebugMode,
     );
 
-    // Admin Configuration
-    bootStep = '4h. Loading Admin UIDs';
-    adminUids = _getStringListConfig('admin_uids', 'ADMIN_UIDS', []);
-
     // Legal & Support URLs
     bootStep = '4i. Loading Legal URLs';
     privacyPolicyUrl = _getStringConfig(
@@ -378,16 +346,6 @@ class AppConfig {
       'ENABLE_DAILY_CHALLENGES',
       false,
     );
-    enableTournaments = _getBoolConfig(
-      'enable_tournaments',
-      'ENABLE_TOURNAMENTS',
-      false,
-    );
-    enableAdminDashboard = _getBoolConfig(
-      'enable_admin_dashboard',
-      'ENABLE_ADMIN_DASHBOARD',
-      false,
-    );
     enablePrivateRooms = _getBoolConfig(
       'enable_private_rooms',
       'ENABLE_PRIVATE_ROOMS',
@@ -401,11 +359,6 @@ class AppConfig {
     enableGlobalRankings = _getBoolConfig(
       'enable_global_rankings',
       'ENABLE_GLOBAL_RANKINGS',
-      false,
-    );
-    enableEliteDecks = _getBoolConfig(
-      'enable_elite_decks',
-      'ENABLE_ELITE_DECKS',
       false,
     );
     enableGameChat = _getBoolConfig(
@@ -464,12 +417,9 @@ class AppConfig {
     'ENABLE_DAILY_CHALLENGES': String.fromEnvironment(
       'ENABLE_DAILY_CHALLENGES',
     ),
-    'ENABLE_TOURNAMENTS': String.fromEnvironment('ENABLE_TOURNAMENTS'),
-    'ENABLE_ADMIN_DASHBOARD': String.fromEnvironment('ENABLE_ADMIN_DASHBOARD'),
     'ENABLE_PRIVATE_ROOMS': String.fromEnvironment('ENABLE_PRIVATE_ROOMS'),
     'ENABLE_INNER_CIRCLE': String.fromEnvironment('ENABLE_INNER_CIRCLE'),
     'ENABLE_GLOBAL_RANKINGS': String.fromEnvironment('ENABLE_GLOBAL_RANKINGS'),
-    'ENABLE_ELITE_DECKS': String.fromEnvironment('ENABLE_ELITE_DECKS'),
     'ENABLE_GAME_CHAT': String.fromEnvironment('ENABLE_GAME_CHAT'),
   };
 
@@ -529,47 +479,6 @@ class AppConfig {
 
     // 4. Fallback to default
     return defaultValue;
-  }
-
-  List<String> _getStringListConfig(
-    String rcKey,
-    String envKey,
-    List<String> defaultValues,
-  ) {
-    // 1. Try .env
-    final envFileValue = _safeGetEnv(envKey);
-    if (envFileValue != null) {
-      return envFileValue
-          .split(',')
-          .map((s) => s.trim())
-          .where((u) => u.isNotEmpty)
-          .toList();
-    }
-
-    // 2. Try Firebase Remote Config
-    final rcVal = _remoteConfig?.getValue(rcKey);
-    if (rcVal != null && rcVal.source != ValueSource.valueStatic) {
-      final str = rcVal.asString();
-      if (str.isNotEmpty) {
-        return str
-            .split(',')
-            .map((s) => s.trim())
-            .where((u) => u.isNotEmpty)
-            .toList();
-      }
-    }
-
-    // 3. Try Environment Variable (Build Time)
-    final defineValue = _getCompileTimeDefine(envKey);
-    if (defineValue != null) {
-      return defineValue
-          .split(',')
-          .map((s) => s.trim())
-          .where((u) => u.isNotEmpty)
-          .toList();
-    }
-
-    return defaultValues;
   }
 
   // Helper method to reload config (useful for testing)
