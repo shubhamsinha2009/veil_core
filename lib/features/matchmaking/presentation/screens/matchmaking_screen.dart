@@ -18,6 +18,7 @@ import '../widgets/matchmaking_connection_banner.dart';
 import '../widgets/matchmaking_orbit.dart';
 import '../widgets/matchmaking_header.dart';
 import '../widgets/matchmaking_status_view.dart';
+import '../widgets/matchmaking_timeout_dialog.dart';
 import '../widgets/matchmaking_participants_grid.dart';
 
 class MatchmakingScreen extends StatelessWidget {
@@ -101,6 +102,12 @@ class _MatchmakingViewState extends State<_MatchmakingView>
           backgroundColor: effect.isError ? palette.danger : palette.primary,
           behavior: SnackBarBehavior.floating,
         ),
+      );
+    } else if (effect is MatchmakingShowTimeoutDialog) {
+      showMatchmakingTimeoutDialog(
+        context,
+        palette,
+        context.read<MatchmakingBloc>(),
       );
     } else if (effect is MatchmakingPop) {
       if (Navigator.of(context).canPop()) {
