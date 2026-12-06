@@ -48,7 +48,9 @@ class _AnimatedButtonState extends State<AnimatedButton> with SingleTickerProvid
   void _onTapDown(TapDownDetails details) {
     if (widget.onPressed != null) {
       if (widget.enableHaptic) {
-        sl.audioService.triggerHaptic(HapticType.light);
+        try {
+          sl.audioService.triggerHaptic(HapticType.light);
+        } catch (_) {}
       }
       _controller.forward();
     }

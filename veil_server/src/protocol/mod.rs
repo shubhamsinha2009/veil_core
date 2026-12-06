@@ -279,3 +279,64 @@ pub fn is_valid_game_message_type(msg_type: &str) -> bool {
             | msg_type::CLIENT_READY
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn envelope_helpers_serialize_expected_shape() {
+        let env_json: Value = serde_json::from_str(&envelope(
+            msg_type::AUTH_OK,
+            serde_json::json!({"id": "u1"}),
+        ))
+        .unwrap();
+        assert_eq!(env_json["type"], msg_type::AUTH_OK);
+        assert_eq!(env_json["data"]["id"], "u1");
+
+        let empty_json: Value = serde_json::from_str(&envelope_empty(msg_type::PONG)).unwrap();
+        assert_eq!(empty_json["type"], msg_type::PONG);
+        assert!(empty_json.get("data").is_none());
+
+        let err_json: Value =
+            serde_json::from_str(&error_envelope(err_code::ACCESS_DENIED, "Denied")).unwrap();
+        assert_eq!(err_json["type"], msg_type::ERROR);
+        assert_eq!(err_json["data"]["code"], err_code::ACCESS_DENIED);
+        assert_eq!(err_json["data"]["message"], "Denied");
+    }
+
+    #[test]
+    fn create_and_join_private_room_defaults_and_camel_case() {
+        let create: CreatePrivateRoomMessage =
+            serde_json::from_str(r#"{"roomName":"VIP","bootAmount":50.0}"#).unwrap();
+        assert_eq!(create.room_name, "VIP");
+        assert_eq!(create.max_players, 5);
+        assert_eq!(create.password, "");
+        assert!(!create.voice_chat);
+        assert!(!create.spectator_mode);
+
+        let join: JoinPrivateRoomMessage = serde_json::from_str(r#"{"roomCode":"ABCD"}"#).unwrap();
+        assert_eq!(join.room_code, "ABCD");
+        assert!(!join.is_spectator);
+    }
+
+    #[test]
+    fn play_cards_requires_camel_case_fields_and_rejects_missing() {
+        let parsed: PlayCardsMessage =
+            serde_json::from_str(r#"{"cardIds":["ace_of_spades"],"declaredRank":"ace"}"#).unwrap();
+        assert_eq!(parsed.card_ids, vec!["ace_of_spades"]);
+        assert_eq!(parsed.declared_rank, "ace");
+
+        assert!(serde_json::from_str::<PlayCardsMessage>(r#"{"cardIds":[]}"#).is_err());
+    }
+
+    #[test]
+    fn is_valid_game_message_type_filters_non_game_types() {
+        assert!(is_valid_game_message_type(msg_type::PLAY_CARDS));
+        assert!(is_valid_game_message_type(msg_type::CHALLENGE));
+        assert!(is_valid_game_message_type(msg_type::VOICE_SDP));
+        assert!(!is_valid_game_message_type(msg_type::AUTH));
+        assert!(!is_valid_game_message_type(msg_type::PING));
+        assert!(!is_valid_game_message_type("UNKNOWN_MSG"));
+    }
+}

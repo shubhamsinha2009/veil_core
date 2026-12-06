@@ -234,3 +234,24 @@ fn env_bool(key: &str, default: bool) -> bool {
         Err(_) => default,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_and_feature_flags_have_safe_values() {
+        let cfg = ServerConfig::from_env();
+        assert!(cfg.target_players >= 2 && cfg.target_players <= 10);
+        assert!(cfg.port > 0);
+        assert!(!cfg.version.is_empty());
+        assert!(!cfg.turn.stun_url.is_empty());
+    }
+
+    #[test]
+    fn env_bool_returns_default_for_unset_key() {
+        let missing_key = "VEIL_TEST_UNSET_BOOL_FLAG_XYZ";
+        assert!(env_bool(missing_key, true));
+        assert!(!env_bool(missing_key, false));
+    }
+}
