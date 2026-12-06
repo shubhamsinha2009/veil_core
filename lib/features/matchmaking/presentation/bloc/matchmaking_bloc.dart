@@ -293,20 +293,14 @@ class MatchmakingBloc extends Bloc<MatchmakingEvent, MatchmakingState> {
         baseState: nextState,
       );
     } else if (event.secondsRemaining <= 0 && !state.isMatchFound) {
-      if (!_hasTriggeredTimeoutDialog) {
-        _hasTriggeredTimeoutDialog = true;
-        _emitEffect(
-          emit,
-          const MatchmakingShowTimeoutDialog(),
-          baseState: nextState,
-        );
-      } else {
-        emit(
-          nextState.copyWith(
-            error: () => 'Matchmaking timed out. Please try again.',
-          ),
-        );
-      }
+      _waitTimer?.cancel();
+      _waitTimer = null;
+      _handler.cancelMatchmaking();
+      emit(
+        nextState.copyWith(
+          error: () => 'Matchmaking timed out. Please try again.',
+        ),
+      );
     } else {
       emit(nextState);
     }

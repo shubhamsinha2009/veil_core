@@ -85,7 +85,6 @@ class _MatchmakingTimeoutDialogState extends State<MatchmakingTimeoutDialog> {
           onPressed: () {
             Navigator.pop(context); // Close dialog
             widget.bloc.add(CancelMatchmaking());
-            Navigator.pop(context); // Close screen
           },
           child: Text('Leave', style: TextStyle(color: widget.palette.danger)),
         ),
