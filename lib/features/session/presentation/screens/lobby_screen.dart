@@ -24,6 +24,16 @@ class LobbyScreen extends StatefulWidget {
 }
 
 class _LobbyScreenState extends State<LobbyScreen> {
+  void _leaveLobby(BuildContext context, String roomId) {
+    final bloc = context.read<SessionBloc>();
+    if (bloc.handler is WebSocketSessionHandler) {
+      (bloc.handler as WebSocketSessionHandler).leaveRoom(roomId);
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Responsive.init(context);
@@ -54,21 +64,20 @@ class _LobbyScreenState extends State<LobbyScreen> {
         final participants = state.engineState.participants;
         final roomId = state.engineState.roomId;
 
-        return Scaffold(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) return;
+            _leaveLobby(context, roomId);
+          },
+          child: Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
             elevation: 0,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
-              onPressed: () {
-                // Leave room if connected via WebSocket
-                final bloc = context.read<SessionBloc>();
-                if (bloc.handler is WebSocketSessionHandler) {
-                  (bloc.handler as WebSocketSessionHandler).leaveRoom(roomId);
-                }
-                Navigator.pop(context);
-              },
+              onPressed: () => _leaveLobby(context, roomId),
             ),
           ),
           body: SafeArea(
@@ -212,6 +221,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ),
             ),
           ),
+        ),
         );
       },
     );

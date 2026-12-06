@@ -5,6 +5,7 @@ import '../../../../core/theme/bloc/theme_bloc.dart';
 import '../../../../core/theme/bloc/theme_state.dart';
 import '../../../../core/notifications/widgets/app_notification_listener.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../auth/auth.dart';
 import '../../../social/social.dart';
 import '../../../collection/collection.dart';
 import '../../../settings/settings.dart';
@@ -31,7 +32,17 @@ class _HomeScreenState extends State<HomeScreen> {
     AppColorPalette palette,
   ) {
     if (effect is HomeNavigateTo) {
-      Navigator.pushNamed(context, effect.route);
+      Navigator.pushNamed(
+        context,
+        effect.route,
+        arguments: effect.arguments,
+      ).then((_) {
+        if (!context.mounted) return;
+        final authState = context.read<AuthBloc>().state;
+        if (authState is Authenticated) {
+          sl.webSocketSessionHandler.refreshStats(authState.user.uid);
+        }
+      });
     } else if (effect is HomeShowRejoinDialog) {
       RejoinGameDialog.show(
         context: context,
@@ -86,7 +97,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: BlocBuilder<HomeBloc, HomeState>(
                 buildWhen: (previous, current) =>
                     previous.tabIndex != current.tabIndex ||
-                    previous.systemStatus != current.systemStatus,
+                    previous.systemStatus != current.systemStatus ||
+                    previous.hasActiveSession != current.hasActiveSession ||
+                    previous.greeting != current.greeting,
                 builder: (context, homeState) {
                   final selectedIndex = homeState.tabIndex;
 

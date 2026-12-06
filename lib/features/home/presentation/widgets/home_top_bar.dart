@@ -34,7 +34,7 @@ class HomeTopBar extends StatelessWidget {
     final String displayName = rawName.split(' ').first;
     final String photoUrl = user?.photoURL ?? '';
     final String rank = stats?.rank ?? 'Novice';
-    final int coins = stats?.coins ?? 1000;
+    final int coins = stats?.coins ?? 0;
 
     return Container(
       padding: const EdgeInsets.all(24),

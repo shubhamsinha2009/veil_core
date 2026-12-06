@@ -146,7 +146,16 @@ class _MatchmakingViewState extends State<_MatchmakingView>
           },
           child: BlocBuilder<MatchmakingBloc, MatchmakingState>(
             builder: (context, state) {
-              return Scaffold(
+              return PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, result) {
+                  if (didPop) return;
+                  context.read<MatchmakingBloc>().add(CancelMatchmaking());
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: Scaffold(
                 backgroundColor: palette.background,
                 body: Stack(
                   children: [
@@ -203,6 +212,7 @@ class _MatchmakingViewState extends State<_MatchmakingView>
                     ),
                   ],
                 ),
+              ),
               );
             },
           ),

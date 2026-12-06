@@ -20,9 +20,19 @@ class HomeRejoinGameConfirmed extends HomeEvent {}
 
 class HomeNewGameConfirmed extends HomeEvent {}
 
-class HomeCreateRoomClicked extends HomeEvent {}
+class HomeCreateRoomClicked extends HomeEvent {
+  final UserStats? stats;
+  const HomeCreateRoomClicked([this.stats]);
+  @override
+  List<Object?> get props => [stats];
+}
 
-class HomeJoinRoomClicked extends HomeEvent {}
+class HomeJoinRoomClicked extends HomeEvent {
+  final UserStats? stats;
+  const HomeJoinRoomClicked([this.stats]);
+  @override
+  List<Object?> get props => [stats];
+}
 
 class HomeBotMatchClicked extends HomeEvent {}
 
