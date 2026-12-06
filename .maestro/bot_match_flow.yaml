@@ -22,7 +22,13 @@ appId: com.veil.bluff
     direction: DOWN
 - tapOn: "BOT\nMATCH"
 
-# Verify session table or bot settings screen appears
+# Launch bot match from BotSettingsScreen
+- extendedWaitUntil:
+    visible: "START BATTLE"
+    timeout: 15000
+- tapOn: "START BATTLE"
+
+# Verify session table appears
 - extendedWaitUntil:
     visible: "PASS"
-    timeout: 15000
+    timeout: 20000

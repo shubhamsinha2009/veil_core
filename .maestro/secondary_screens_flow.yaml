@@ -18,7 +18,7 @@ appId: com.veil.bluff
 
 # Verify private room entry points are visible
 - scrollUntilVisible:
-    element: "CREATE ROOM"
+    element: "CREATE\nROOM"
     direction: DOWN
-- assertVisible: "CREATE ROOM"
-- assertVisible: "JOIN ROOM"
+- assertVisible: "CREATE\nROOM"
+- assertVisible: "JOIN\nROOM"

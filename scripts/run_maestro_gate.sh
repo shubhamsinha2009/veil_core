@@ -8,9 +8,9 @@ WORKSPACE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AVD_NAME="${AVD_NAME:-veil_dev_avd}"
 FLOW_TARGET="${1:-${WORKSPACE_ROOT}/.maestro}"
 
-export ANDROID_HOME="${ANDROID_HOME:-/home/harald/android-sdk}"
-export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/home/harald/android-sdk}"
-export PATH="${PATH}:/home/harald/flutter/bin:${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/cmdline-tools/latest/bin:/home/harald/.maestro/bin"
+export ANDROID_HOME="${ANDROID_HOME:-${HOME}/android-sdk}"
+export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+export PATH="${PATH}:${HOME}/flutter/bin:${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/cmdline-tools/latest/bin:${HOME}/.maestro/bin"
 
 echo "=== [Maestro Gate] Verifying UI Automation Environment ==="
 
