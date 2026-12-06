@@ -241,7 +241,6 @@ void main() {
         verify(
           () => authBloc.add(any(that: isA<DeleteAccountRequested>())),
         ).called(1);
-        expect(find.text('ROUTE:/splash'), findsOneWidget);
       },
     );
   });

@@ -66,6 +66,8 @@ void main() {
         case 'addTrack':
           return <String, dynamic>{
             'senderId': 'sender-1',
+            'ownsTrack': true,
+            'active': true,
             'rtpParameters': <String, dynamic>{
               'encodings': <dynamic>[],
               'codecs': <dynamic>[],

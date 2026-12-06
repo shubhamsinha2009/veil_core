@@ -45,8 +45,11 @@ void main() {
         expect(find.text('Rahul (Conservative)'), findsOneWidget);
         expect(find.text('Priya (Aggressive)'), findsOneWidget);
         expect(find.text('Soniya (The Ghost)'), findsOneWidget);
-        await tester.ensureVisible(find.text('Amit (Balanced)'));
-        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Amit (Balanced)'),
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Amit (Balanced)'), findsOneWidget);
         expect(find.text('START BATTLE'), findsOneWidget);
       },
