@@ -16,6 +16,7 @@ import '../../../../features/challenges/domain/models/daily_challenge.dart';
 import '../../../../features/profile/domain/models/match_history_item.dart';
 import '../../../../features/voice/data/voice_audio_manager.dart';
 import '../../../../core/utils/app_logger.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/constants/sound_assets.dart';
 import '../../../../core/error/failure.dart';
@@ -133,6 +134,7 @@ class WebSocketSessionHandler extends GameSessionHandler
   UserStats? _lastStats;
   List<FriendRecord> _friends = [];
   final Map<String, bool> _typingStatusMap = {};
+  final Set<String> _blockedUserIds = {};
 
   WebSocketSessionHandler() {
     _currentState = SessionState.initial();
@@ -318,6 +320,9 @@ class WebSocketSessionHandler extends GameSessionHandler
   @override
   Map<String, bool> get typingStatus => _typingStatusMap;
 
+  @override
+  Set<String> get blockedUserIds => _blockedUserIds;
+
   // --- GameSessionHandler Stream Getters ---
   @override
   Stream<SessionState> get sessionStateStream => _stateController.stream;
@@ -341,12 +346,37 @@ class WebSocketSessionHandler extends GameSessionHandler
   Stream<Map<String, dynamic>> get challengeClaimResultStream =>
       _challengeClaimResultController.stream;
 
+  @override
   UserStats? get lastStats => _lastStats;
+  @override
+  set lastStats(UserStats? value) => _lastStats = value;
+
+  @override
   List<FriendRecord> get currentFriends => _friends;
+  @override
+  set currentFriends(List<FriendRecord> value) => _friends = value;
 
   // --- Voice Interface Bridge ---
+  @override
   void receiveVoiceState(Map<String, dynamic> data) {
     _voiceCallback?.call(data);
+  }
+
+  @override
+  void handleVoiceSdp(Map<String, dynamic> data) {
+    final sdpType = (data['type'] as String?)?.toLowerCase();
+    if (sdpType == 'offer') {
+      _voiceManager?.handleOffer(data);
+    } else if (sdpType == 'answer') {
+      _voiceManager?.handleAnswer(data);
+    } else if (data.containsKey('sdp') && data.containsKey('type')) {
+      _voiceManager?.handleAnswer(data);
+    }
+  }
+
+  @override
+  void handleVoiceIce(Map<String, dynamic> data) {
+    _voiceManager?.handleCandidate(data);
   }
 
   @override
@@ -391,6 +421,16 @@ class WebSocketSessionHandler extends GameSessionHandler
     startHeartbeat();
     processMessageQueue();
 
+    final isAdmin = authData['isAdmin'] as bool? ?? false;
+    final playerId = (authData['playerId'] ?? authData['userId']) as String?;
+    if (playerId != null && playerId.isNotEmpty) {
+      try {
+        AppConfig.instance.setAdminStatus(isAdmin, playerId);
+      } catch (_) {
+        // AppConfig may not be initialized in isolated unit tests
+      }
+    }
+
     if (_fcmToken != null) {
       sendMessage({
         'type': 'UPDATE_FCM',
@@ -412,10 +452,12 @@ class WebSocketSessionHandler extends GameSessionHandler
       }
     }
 
-    try {
-      sl.audioService.playBgm(SoundAssets.lobbyAmbience);
-    } catch (e) {
-      AppLogger.error('Failed to play lobby music', exception: e);
+    if (_currentState.currentPhase == SessionPhase.lobby) {
+      try {
+        sl.audioService.playBgm(SoundAssets.lobbyAmbience);
+      } catch (e) {
+        AppLogger.error('Failed to play lobby music', exception: e);
+      }
     }
 
     if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
@@ -426,6 +468,10 @@ class WebSocketSessionHandler extends GameSessionHandler
   @override
   void onTypingStatusChanged(String senderId, bool isTyping) {
     _typingStatusMap[senderId] = isTyping;
+    _activeEventActorId = senderId;
+    if (!_eventController.isClosed) {
+      _eventController.add(SessionEventType.typingStatusChanged);
+    }
     if (!_chatController.isClosed) {
       _chatController.add({
         'type': 'typing_update',
@@ -469,7 +515,11 @@ class WebSocketSessionHandler extends GameSessionHandler
   @override
   void sortHand() {
     final sorted = List<Unit>.from(_currentState.myHand)
-      ..sort((a, b) => a.type.index.compareTo(b.type.index));
+      ..sort((a, b) {
+        final rankCmp = a.rank.index.compareTo(b.rank.index);
+        if (rankCmp != 0) return rankCmp;
+        return a.type.index.compareTo(b.type.index);
+      });
     _currentState = _currentState.copyWith(myHand: sorted);
     if (!_stateController.isClosed) _stateController.add(_currentState);
   }
@@ -477,6 +527,11 @@ class WebSocketSessionHandler extends GameSessionHandler
   @override
   void reorderHand(int oldIndex, int newIndex) {
     final hand = List<Unit>.from(_currentState.myHand);
+    if (oldIndex < 0 || oldIndex >= hand.length) return;
+    if (oldIndex < newIndex) {
+      newIndex -= 1;
+    }
+    newIndex = newIndex.clamp(0, hand.length - 1);
     final u = hand.removeAt(oldIndex);
     hand.insert(newIndex, u);
     _currentState = _currentState.copyWith(myHand: hand);
@@ -508,6 +563,15 @@ class WebSocketSessionHandler extends GameSessionHandler
     _pNames.clear();
     _typingStatusMap.clear();
     _messageQueue.clear();
+    _activeEventActorId = null;
+    _lastRankClaimed = null;
+    _lastCountClaimed = 0;
+    _lastBluffWinnerId = null;
+    _lastBluffLoserId = null;
+    _isBluffSuccessful = null;
+    _lastMove = null;
+    _isRevealingBluff = false;
+    _lastProcessedEventId = null;
     _currentState = SessionState.initial();
     if (!_stateController.isClosed) _stateController.add(_currentState);
   }
@@ -515,6 +579,7 @@ class WebSocketSessionHandler extends GameSessionHandler
   @override
   Future<void> dispose() async {
     await _connectivitySubscription?.cancel();
+    cancelConnectionTimers();
     _heartbeatTimer?.cancel();
     _reconnectTimer?.cancel();
     _authTimeoutTimer?.cancel();

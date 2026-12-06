@@ -1,6 +1,8 @@
 import 'dart:convert';
+import '../../../../config/feature_flags.dart';
 import '../../../../di/service_locator.dart';
 import '../../../../error/failure.dart';
+import '../../../../notifications/bloc/app_notification_event.dart';
 import '../../../../../../features/auth/domain/models/user_stats.dart';
 import '../../../../../../features/challenges/domain/models/daily_challenge.dart';
 import '../../../../../../features/profile/domain/models/match_history_item.dart';
@@ -22,6 +24,49 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
 
   SessionEventType get lastEventType => _lastEventType;
   int get lastEventTimestamp => _lastEventTimestamp;
+
+  bool get _isVoiceChatEnabled {
+    try {
+      return FeatureFlags.enableVoiceChat;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String? _currentMySessionId() {
+    for (final p in currentSessionState.participants) {
+      if (p.isMe && p.sessionId != null && p.sessionId!.isNotEmpty) {
+        return p.sessionId;
+      }
+    }
+    return null;
+  }
+
+  String? _normalizePlayerId(
+    String? rawId,
+    String? myId, {
+    String? mySessionId,
+  }) {
+    if (rawId == null || rawId.isEmpty) return rawId;
+    if (rawId == 'me') return 'me';
+    if (myId != null && rawId == myId) return 'me';
+    if (mySessionId != null &&
+        mySessionId.isNotEmpty &&
+        rawId == mySessionId) {
+      return 'me';
+    }
+    return rawId;
+  }
+
+  UnitRank? _parseUnitRank(String? rawRank) {
+    if (rawRank == null || rawRank.isEmpty) return null;
+    final lower = rawRank.toLowerCase();
+    for (final r in UnitRank.values) {
+      if (r.name == lower) return r;
+    }
+    return null;
+  }
+
   void handleMessage(dynamic data) {
     lastMessageTime = DateTime.now(); // Reset watchdog
 
@@ -41,8 +86,11 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       switch (type) {
         case 'AUTH_OK':
           authTimeoutTimer?.cancel();
+          final authData = msg['data'] is Map<String, dynamic>
+              ? msg['data'] as Map<String, dynamic>
+              : <String, dynamic>{};
           AppLogger.sessionEvent(
-            '✅ Auth successful: ${msg['data']} (ID: $connectionId)',
+            '✅ Auth successful: $authData (ID: $connectionId)',
           );
           connectionStatus = ConnectionStatus.connected;
 
@@ -51,27 +99,41 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
             connectionCompleter!.complete();
           }
 
-          onAuthSuccess(msg['data'] as Map<String, dynamic>);
+          onAuthSuccess(authData);
           break;
 
         case 'STATS_UPDATE':
-          _processStatsUpdate(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processStatsUpdate(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'AUTH_FAIL':
-          _processAuthFail(msg['data'] as Map<String, dynamic>);
+          _processAuthFail(
+            msg['data'] is Map<String, dynamic>
+                ? msg['data'] as Map<String, dynamic>
+                : <String, dynamic>{},
+          );
           break;
 
         case 'GAME_STATE':
-          handleGameState(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            handleGameState(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'GAME_ACTION':
-          handleGameAction(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            handleGameAction(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'ERROR':
-          _processError(msg['data'] as Map<String, dynamic>);
+          _processError(
+            msg['data'] is Map<String, dynamic>
+                ? msg['data'] as Map<String, dynamic>
+                : <String, dynamic>{},
+          );
           break;
 
         case 'LEADERBOARD_DATA':
@@ -83,15 +145,21 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
           break;
 
         case 'ROOM_CREATED':
-          _processRoomCreated(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processRoomCreated(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'ROOM_JOINED':
-          _processRoomJoined(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processRoomJoined(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'ROOM_UPDATE':
-          _processRoomUpdate(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processRoomUpdate(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'CHALLENGES_DATA':
@@ -99,23 +167,74 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
           break;
 
         case 'CHALLENGE_CLAIM_OK':
-          _processChallengeClaimOk(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processChallengeClaimOk(msg['data'] as Map<String, dynamic>);
+          }
           break;
 
         case 'CHAT':
-          _processChat(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processChat(Map<String, dynamic>.from(msg['data'] as Map));
+          }
           break;
 
         case 'EMOJI':
-          _processEmoji(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processEmoji(Map<String, dynamic>.from(msg['data'] as Map));
+          }
           break;
 
         case 'TYPING':
-          _processTyping(msg['data'] as Map<String, dynamic>);
+          if (msg['data'] is Map<String, dynamic>) {
+            _processTyping(Map<String, dynamic>.from(msg['data'] as Map));
+          }
           break;
 
         case 'MATCH_HISTORY_DATA':
           _processMatchHistoryData((msg['data'] as List<dynamic>?) ?? []);
+          break;
+
+        case 'VOICE_STATE':
+          if (msg['data'] is Map<String, dynamic>) {
+            final voiceData = Map<String, dynamic>.from(msg['data'] as Map);
+            if (_isVoiceChatEnabled) {
+              receiveVoiceState(voiceData);
+            } else {
+              AppLogger.sessionEvent(
+                '🎙️ [WebSocket] VOICE_STATE received (voice disabled)',
+              );
+            }
+          }
+          break;
+
+        case 'VOICE_SDP':
+          if (msg['data'] is Map<String, dynamic>) {
+            final sdpData = Map<String, dynamic>.from(msg['data'] as Map);
+            if (_isVoiceChatEnabled) {
+              handleVoiceSdp(sdpData);
+            } else {
+              AppLogger.sessionEvent(
+                '🎙️ [WebSocket] VOICE_SDP received (voice disabled)',
+              );
+            }
+          }
+          break;
+
+        case 'VOICE_ICE':
+          if (msg['data'] is Map<String, dynamic>) {
+            final iceData = Map<String, dynamic>.from(msg['data'] as Map);
+            if (_isVoiceChatEnabled) {
+              handleVoiceIce(iceData);
+            } else {
+              AppLogger.sessionEvent(
+                '🎙️ [WebSocket] VOICE_ICE received (voice disabled)',
+              );
+            }
+          }
+          break;
+
+        case 'SYSTEM_ALERT':
+          _processSystemAlert(msg['data']);
           break;
       }
     } catch (e, stack) {
@@ -131,6 +250,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
   void _processStatsUpdate(Map<String, dynamic> data) {
     try {
       final stats = UserStats.fromJson(data);
+      lastStats = stats;
       if (!statsController.isClosed) {
         statsController.add(stats);
       }
@@ -144,20 +264,30 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
     AppLogger.warning('Auth failed: $data');
     if (!errorController.isClosed) {
       errorController.add(
-        AuthFailure(data['message'] ?? 'Authentication failed', data),
+        AuthFailure(data['message'] as String? ?? 'Authentication failed', data),
       );
     }
   }
 
   void _processError(Map<String, dynamic> errorData) {
-    AppLogger.sessionError('Server Error: ${errorData['message']}');
+    final code = errorData['code'] as String? ?? 'SERVER_ERROR';
+    final message = errorData['message'] as String? ?? 'Unknown server error';
+    AppLogger.sessionError('Server Error [$code]: $message');
+
     if (!errorController.isClosed) {
-      errorController.add(
-        ServerFailure(
-          errorData['message'] ?? 'Unknown server error',
-          errorData,
-        ),
-      );
+      errorController.add(ServerFailure(message, errorData));
+    }
+
+    const roomErrorCodes = {
+      'ROOM_NOT_FOUND',
+      'ACCESS_DENIED',
+      'INVALID_PASSWORD',
+      'ROOM_FULL',
+      'ALREADY_IN_ROOM',
+      'INSUFFICIENT_FUNDS',
+    };
+    if (roomErrorCodes.contains(code) && !roomEventController.isClosed) {
+      roomEventController.add(RoomError(code: code, message: message));
     }
   }
 
@@ -179,6 +309,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       final friends = data
           .map((f) => FriendRecord.fromJson(f as Map<String, dynamic>))
           .toList();
+      currentFriends = friends;
       if (!friendsController.isClosed) {
         friendsController.add(friends);
       }
@@ -190,6 +321,18 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
   void _processRoomCreated(Map<String, dynamic> data) {
     try {
       final evt = RoomCreated.fromJson(data);
+      final resolvedRoomId =
+          evt.roomCode.isNotEmpty ? evt.roomCode : evt.roomId;
+      if (resolvedRoomId.isNotEmpty) {
+        currentSessionState = currentSessionState.copyWith(
+          roomId: resolvedRoomId,
+          roomCode: evt.roomCode.isNotEmpty ? evt.roomCode : null,
+          createdAt: evt.createdAt ?? currentSessionState.createdAt,
+        );
+        if (!stateStreamController.isClosed) {
+          stateStreamController.add(currentSessionState);
+        }
+      }
       if (!roomEventController.isClosed) {
         roomEventController.add(evt);
       }
@@ -201,6 +344,16 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
   void _processRoomJoined(Map<String, dynamic> data) {
     try {
       final evt = RoomJoined.fromJson(data);
+      if (evt.roomCode.isNotEmpty) {
+        currentSessionState = currentSessionState.copyWith(
+          roomId: evt.roomCode,
+          roomCode: evt.roomCode,
+          createdAt: evt.createdAt ?? currentSessionState.createdAt,
+        );
+        if (!stateStreamController.isClosed) {
+          stateStreamController.add(currentSessionState);
+        }
+      }
       if (!roomEventController.isClosed) {
         roomEventController.add(evt);
       }
@@ -216,6 +369,22 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       AppLogger.sessionEvent(
         '🏠 [WebSocket] Room Update: ${evt.participants.length} players',
       );
+      for (final p in evt.participants) {
+        pNames[p.id] = p.name;
+      }
+      currentSessionState = currentSessionState.copyWith(
+        roomId: evt.roomCode.isNotEmpty
+            ? evt.roomCode
+            : currentSessionState.roomId,
+        roomCode: evt.roomCode.isNotEmpty
+            ? evt.roomCode
+            : currentSessionState.roomCode,
+        participants: evt.participants,
+        createdAt: evt.createdAt ?? currentSessionState.createdAt,
+      );
+      if (!stateStreamController.isClosed) {
+        stateStreamController.add(currentSessionState);
+      }
       if (!roomEventController.isClosed) {
         roomEventController.add(evt);
       }
@@ -253,6 +422,18 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
 
   void _processChat(Map<String, dynamic> data) {
     try {
+      final senderId = data['senderId'] as String?;
+      if (senderId != null && blockedUserIds.contains(senderId)) {
+        AppLogger.info('Suppressed chat from blocked user: $senderId');
+        return;
+      }
+      final myId = sl.authRepository.currentUser?.uid;
+      final mySessionId = _currentMySessionId();
+      if (senderId != null &&
+          ((mySessionId != null && senderId == mySessionId) ||
+              (myId != null && senderId == myId))) {
+        data['senderId'] = 'me';
+      }
       data['type'] = 'chat';
       if (!chatController.isClosed) {
         chatController.add(data);
@@ -264,11 +445,26 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
 
   void _processEmoji(Map<String, dynamic> data) {
     try {
+      final senderId = data['senderId'] as String?;
+      if (senderId != null && blockedUserIds.contains(senderId)) {
+        AppLogger.info('Suppressed emoji from blocked user: $senderId');
+        return;
+      }
+      final myId = sl.authRepository.currentUser?.uid;
+      final mySessionId = _currentMySessionId();
+      if (senderId != null &&
+          ((mySessionId != null && senderId == mySessionId) ||
+              (myId != null && senderId == myId))) {
+        data['senderId'] = 'me';
+      }
       data['type'] = 'emoji';
       if (!chatController.isClosed) {
         chatController.add(data);
       }
-      sl.audioService.playEmojiSound(data['emojiId'] as String);
+      final emojiId = data['emojiId'] as String?;
+      if (emojiId != null && emojiId.isNotEmpty) {
+        sl.audioService.playEmojiSound(emojiId);
+      }
     } catch (e) {
       AppLogger.sessionError('Failed to parse emoji message', exception: e);
     }
@@ -276,12 +472,45 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
 
   void _processTyping(Map<String, dynamic> data) {
     try {
-      final senderId = data['senderId'] as String;
-      final isTyping = data['isTyping'] as bool;
+      final rawSenderId = data['senderId'] as String?;
+      final isTyping = data['isTyping'] as bool? ?? false;
+      if (rawSenderId == null || blockedUserIds.contains(rawSenderId)) {
+        return;
+      }
+      final myId = sl.authRepository.currentUser?.uid;
+      final normalizedSenderId = _normalizePlayerId(
+        rawSenderId,
+        myId,
+        mySessionId: _currentMySessionId(),
+      );
+      if (normalizedSenderId == null) return;
 
-      onTypingStatusChanged(senderId, isTyping);
+      onTypingStatusChanged(normalizedSenderId, isTyping);
     } catch (e) {
       AppLogger.sessionError('Failed to parse typing message', exception: e);
+    }
+  }
+
+  void _processSystemAlert(dynamic data) {
+    try {
+      String? message;
+      if (data is Map<String, dynamic>) {
+        message = data['message'] as String?;
+      } else if (data is String) {
+        message = data;
+      }
+      if (message != null && message.trim().isNotEmpty) {
+        AppLogger.sessionEvent('📢 [WebSocket] SYSTEM_ALERT: $message');
+        try {
+          sl.notificationBloc.add(ShowInfoNotification(message));
+        } catch (e) {
+          AppLogger.warning(
+            'Unable to dispatch SYSTEM_ALERT notification: $e',
+          );
+        }
+      }
+    } catch (e) {
+      AppLogger.sessionError('Failed to parse SYSTEM_ALERT', exception: e);
     }
   }
 
@@ -305,22 +534,27 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
 
   void handleGameState(Map<String, dynamic> stateData) {
     // Standardize logs
-    final phaseStr = stateData['phase'] as String;
+    final phaseStr = stateData['phase'] as String? ?? 'lobby';
     final players = (stateData['participants'] as List?)?.length ?? 0;
     AppLogger.sessionEvent(
       '📊 [WebSocket] GAME_STATE: Phase: $phaseStr, Players: $players',
     );
 
-    // Parse participants (Do this EARLY so we can use names in logs)
+    // Parse participants (Do this EARLY so we can use names & sessionId mapping)
     final myId = sl.authRepository.currentUser?.uid;
     final participantsList = stateData['participants'] as List<dynamic>? ?? [];
+    String? mySessionId;
     final participants = participantsList.map((p) {
       final pMap = p as Map<String, dynamic>;
       final pId = pMap['id'] as String?; // Might be null for others
-      final sessionId = pMap['sessionId'] as String;
-      final isMe = (pId != null && pId == myId);
+      final sessionId = pMap['sessionId'] as String? ?? '';
+      final isMe =
+          (pId != null && myId != null && pId == myId) || pId == 'me';
+      if (isMe && sessionId.isNotEmpty) {
+        mySessionId = sessionId;
+      }
       final participantId = isMe ? 'me' : (pId ?? sessionId);
-      final participantName = pMap['name'] as String;
+      final participantName = pMap['name'] as String? ?? 'Player';
 
       // ✅ FIX: Populate pNames map for UI display
       pNames[participantId] = participantName;
@@ -331,7 +565,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
         name: participantName,
         avatarUrl: pMap['avatarUrl'] as String?,
         rank: pMap['rank'] as String?,
-        unitCount: pMap['cardCount'] as int,
+        unitCount: (pMap['cardCount'] as num?)?.toInt() ?? 0,
         isMe: isMe,
         isActive: pMap['isActive'] as bool? ?? false,
         isDisconnected: pMap['isDisconnected'] as bool? ?? false,
@@ -343,7 +577,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
     final myHand = myHandList.map((c) {
       final card = c as Map<String, dynamic>;
       return Unit(
-        id: card['id'] as String,
+        id: card['id'] as String? ?? '',
         type: UnitType.values.firstWhere(
           (t) => t.name == card['type'],
           orElse: () => UnitType.spades,
@@ -361,14 +595,19 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       orElse: () => SessionPhase.lobby,
     );
 
+    final activeId = stateData['activePlayerId'] as String?;
+    final normalizedActiveId = _normalizePlayerId(
+      activeId,
+      myId,
+      mySessionId: mySessionId,
+    );
+
     // Audio Triggers based on State Changes
     final previousPhase = currentSessionState.currentPhase;
     // Detect Turn Start
     if (previousPhase != SessionPhase.thinking &&
         phase == SessionPhase.thinking) {
-      final activeId = stateData['activePlayerId'] as String?;
-      // myId is already defined above
-      if (activeId == myId) {
+      if (normalizedActiveId == 'me') {
         try {
           sl.audioService.playSfx(SoundAssets.turnAlert);
           sl.audioService.triggerHaptic(HapticType.heavy);
@@ -400,11 +639,9 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       try {
         sl.audioService.playBgm(SoundAssets.lobbyAmbience);
       } catch (e) {
-        AppLogger.sessionError('Audio error (resume bgm)', exception: e);
+        AppLogger.error('Audio error (resume bgm)', exception: e);
       }
     }
-
-    final activeId = stateData['activePlayerId'] as String?;
 
     // Parse rich event data
     final lastEvent = stateData['lastEvent'] as String?;
@@ -412,15 +649,13 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
     if (lastEvent != null) {
       var logMsg = '🎬 [WebSocket] Last Event: $lastEvent';
       if (actorId != null && actorId.isNotEmpty) {
-        // Find actor name for log
-        // Try finding by sessionId first (common for events), then id
         final actorName = participants
             .firstWhere(
               (p) => p.sessionId == actorId || p.id == actorId,
               orElse: () => Participant(
                 id: 'unknown',
                 sessionId: 'unknown',
-                name: actorId, // Fallback to ID
+                name: actorId,
                 unitCount: 0,
                 isMe: false,
               ),
@@ -431,7 +666,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       }
       AppLogger.sessionEvent(logMsg);
     }
-    final cardCount = stateData['lastEventCardCount'] as int? ?? 0;
+    final cardCount = (stateData['lastEventCardCount'] as num?)?.toInt() ?? 0;
     isBluffSuccessful = stateData['isBluffSuccessful'] as bool?;
 
     // Parse gameLog
@@ -448,35 +683,124 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
     }
 
     // Map actor IDs to 'me'
-    activeEventActorId = actorId == myId ? 'me' : actorId;
+    activeEventActorId = _normalizePlayerId(
+      actorId,
+      myId,
+      mySessionId: mySessionId,
+    );
     lastCountClaimed = cardCount;
     isRevealingBluff = phase == SessionPhase.revealing;
+
+    final declaredRank = _parseUnitRank(stateData['declaredRank'] as String?);
 
     // Parse lastMove if present
     final lastMoveData = stateData['lastMove'] as Map<String, dynamic>?;
     if (lastMoveData != null) {
-      final movePlayerId = lastMoveData['playerId'] as String;
-      final declaredRankStr = lastMoveData['declaredRank'] as String;
+      final movePlayerId = lastMoveData['playerId'] as String? ?? '';
+      final declaredRankStr = lastMoveData['declaredRank'] as String?;
+      final actualCardsRaw = lastMoveData['actualCards'] as List<dynamic>?;
+      final actualUnits = actualCardsRaw != null
+          ? actualCardsRaw.map((c) {
+              final card = c as Map<String, dynamic>;
+              return Unit(
+                id: card['id'] as String? ?? '',
+                type: UnitType.values.firstWhere(
+                  (t) => t.name == card['type'],
+                  orElse: () => UnitType.spades,
+                ),
+                rank: UnitRank.values.firstWhere(
+                  (r) => r.name == card['rank'],
+                  orElse: () => UnitRank.two,
+                ),
+              );
+            }).toList()
+          : const <Unit>[];
 
       lastMove = GameMove(
-        playerId: movePlayerId == myId ? 'me' : movePlayerId,
-        declaredRank: UnitRank.values.firstWhere(
-          (r) => r.name == declaredRankStr,
-          orElse: () => UnitRank.two,
-        ),
-        actualUnits: [], // Server doesn't send actual cards for security
+        playerId:
+            _normalizePlayerId(
+              movePlayerId,
+              myId,
+              mySessionId: mySessionId,
+            ) ??
+            '',
+        declaredRank:
+            _parseUnitRank(declaredRankStr) ?? declaredRank ?? UnitRank.two,
+        actualUnits: actualUnits,
       );
       lastRankClaimed = lastMove?.declaredRank;
     } else {
       lastMove = null; // Clear it if null
-      lastRankClaimed = null;
+      lastRankClaimed = declaredRank;
     }
 
+    // Populate lastBluffWinnerId / lastBluffLoserId for bluff stats (#71)
+    if (phase == SessionPhase.lobby || lastEvent == 'shuffling') {
+      lastBluffWinnerId = null;
+      lastBluffLoserId = null;
+    } else {
+      final explicitWinner = stateData['lastBluffWinnerId'] as String?;
+      final explicitLoser = stateData['lastBluffLoserId'] as String?;
+      if (explicitWinner != null || explicitLoser != null) {
+        lastBluffWinnerId = _normalizePlayerId(
+          explicitWinner,
+          myId,
+          mySessionId: mySessionId,
+        );
+        lastBluffLoserId = _normalizePlayerId(
+          explicitLoser,
+          myId,
+          mySessionId: mySessionId,
+        );
+      } else if (phase == SessionPhase.revealing && lastMove != null) {
+        final challengerId = activeEventActorId;
+        final blufferId = lastMove!.playerId;
+        if (isBluffSuccessful == true) {
+          lastBluffWinnerId = challengerId;
+          lastBluffLoserId = blufferId;
+        } else if (isBluffSuccessful == false) {
+          lastBluffWinnerId = blufferId;
+          lastBluffLoserId = challengerId;
+        }
+      } else if (lastEvent == 'cardsPickedUp') {
+        lastBluffLoserId ??= activeEventActorId;
+        lastBluffWinnerId ??= normalizedActiveId;
+      } else if (lastEvent == 'cardsPlayed' || lastEvent == 'pileDiscarded') {
+        lastBluffWinnerId = null;
+        lastBluffLoserId = null;
+      }
+    }
+
+    final incomingRoomId = stateData['roomId'] as String?;
+    final resolvedRoomId = (incomingRoomId != null && incomingRoomId.isNotEmpty)
+        ? incomingRoomId
+        : (currentSessionState.roomId.isNotEmpty &&
+                  currentSessionState.roomId != '000'
+              ? currentSessionState.roomId
+              : '000');
+
+    final rawWinnerId = stateData['winnerId'] as String?;
+    final normalizedWinnerId =
+        (rawWinnerId == null || rawWinnerId.isEmpty)
+            ? null
+            : _normalizePlayerId(
+                rawWinnerId,
+                myId,
+                mySessionId: mySessionId,
+              );
+
+    final incomingRoomCode = stateData['roomCode'] as String?;
+    final resolvedRoomCode =
+        (incomingRoomCode != null && incomingRoomCode.isNotEmpty)
+        ? incomingRoomCode
+        : currentSessionState.roomCode;
+
     final newState = SessionState(
-      roomId: 'online',
+      roomId: resolvedRoomId,
+      roomCode: resolvedRoomCode,
       participants: participants,
       myHand: myHand,
-      pileCount: stateData['pileCount'] as int? ?? 0,
+      pileCount: (stateData['pileCount'] as num?)?.toInt() ?? 0,
       currentPhase: phase,
       activeParticipantId:
           participants.any(
@@ -487,18 +811,17 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
                     (myId != null && activeId == myId)),
           )
           ? 'me'
-          : activeId,
-      startTime: stateData['startTime'] != null
-          ? (stateData['startTime'] as int)
-          : null,
-      turnStartTime: stateData['turnStartTime'] != null
-          ? (stateData['turnStartTime'] as int)
-          : null,
-      turnTimerS: null, // Timer logic handled via turnStartTime
+          : normalizedActiveId,
+      currentRank: declaredRank ?? lastMove?.declaredRank,
+      startTime: (stateData['startTime'] as num?)?.toInt(),
+      turnStartTime: (stateData['turnStartTime'] as num?)?.toInt(),
+      turnTimerS:
+          (stateData['turnTimeoutSecs'] as num?)?.toInt() ??
+          (stateData['turnTimerS'] as num?)?.toInt(),
       isSpectator: stateData['isSpectator'] as bool? ?? false,
       isSyncing: false, // Reset syncing flag on full state sync
-      createdAt: stateData['createdAt'] as int?,
-      winnerId: stateData['winnerId'] as String?,
+      createdAt: (stateData['createdAt'] as num?)?.toInt(),
+      winnerId: normalizedWinnerId,
     );
 
     currentSessionState = newState;
@@ -555,6 +878,11 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
             _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
             eventController.add(SessionEventType.bluffCalled);
             break;
+          case 'bluffRevealed':
+            _lastEventType = SessionEventType.bluffRevealed;
+            _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
+            eventController.add(SessionEventType.bluffRevealed);
+            break;
           case 'pileDiscarded':
             _lastEventType = SessionEventType.pileDiscarded;
             _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
@@ -587,7 +915,9 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
   void handleGameAction(Map<String, dynamic> actionData) {
     try {
       final action = actionData['action'] as String?;
-      final data = actionData['data'] as Map<String, dynamic>? ?? {};
+      final data = actionData['data'] is Map<String, dynamic>
+          ? actionData['data'] as Map<String, dynamic>
+          : <String, dynamic>{};
 
       if (action == null) return;
 
@@ -596,42 +926,69 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       );
 
       final myId = sl.authRepository.currentUser?.uid;
+      final mySessionId = _currentMySessionId();
+      final eventId =
+          (data['eventId'] ?? actionData['eventId']) as String?;
 
       switch (action) {
         case 'PLAY_CARDS':
           final playerId = data['playerId'] as String?;
-          final count = data['count'] as int? ?? 0;
-          final newPileCount = data['newPileCount'] as int? ?? 0;
+          final normalizedPlayerId = _normalizePlayerId(
+            playerId,
+            myId,
+            mySessionId: mySessionId,
+          );
+          final count = (data['count'] as num?)?.toInt() ?? 0;
+          final newPileCount = (data['newPileCount'] as num?)?.toInt() ?? 0;
           final nextPlayerId = data['nextPlayerId'] as String?;
-          final turnStartTime = data['turnStartTime'] as int?;
-          final playerNewCardCount = data['playerNewCardCount'] as int?;
+          final normalizedNextPlayerId = _normalizePlayerId(
+            nextPlayerId,
+            myId,
+            mySessionId: mySessionId,
+          );
+          final turnStartTime = (data['turnStartTime'] as num?)?.toInt();
+          final playerNewCardCount =
+              (data['playerNewCardCount'] as num?)?.toInt();
+          final declaredRank =
+              _parseUnitRank(data['declaredRank'] as String?) ??
+              currentSessionState.currentRank ??
+              lastRankClaimed;
 
-          List<Participant> updatedParticipants =
-              currentSessionState.participants;
-          if (playerId != null && playerNewCardCount != null) {
-            updatedParticipants = currentSessionState.participants.map((p) {
-              final pId = p.isMe ? myId : p.id;
-              if (pId == playerId) {
-                return Participant(
-                  id: p.id,
-                  sessionId: p.sessionId,
-                  name: p.name,
-                  avatarUrl: p.avatarUrl,
-                  rank: p.rank,
-                  unitCount: playerNewCardCount,
-                  isMe: p.isMe,
-                  isActive: p.isActive,
-                  isDisconnected: p.isDisconnected,
-                );
-              }
-              return p;
-            }).toList();
+          if (normalizedPlayerId != null && declaredRank != null) {
+            lastMove = GameMove(
+              playerId: normalizedPlayerId,
+              declaredRank: declaredRank,
+              actualUnits: const [],
+            );
+            lastRankClaimed = declaredRank;
           }
+
+          final updatedParticipants = currentSessionState.participants.map((p) {
+            final isActor =
+                playerId != null &&
+                ((p.isMe &&
+                        (playerId == myId ||
+                            playerId == p.sessionId ||
+                            playerId == 'me')) ||
+                    (!p.isMe &&
+                        (p.id == playerId || p.sessionId == playerId)));
+            final isNextActive = normalizedNextPlayerId != null
+                ? (p.id == normalizedNextPlayerId ||
+                      p.sessionId == nextPlayerId)
+                : p.isActive;
+            return p.copyWith(
+              unitCount: (isActor && playerNewCardCount != null)
+                  ? playerNewCardCount
+                  : p.unitCount,
+              isActive: isNextActive,
+            );
+          }).toList();
 
           currentSessionState = currentSessionState.copyWith(
             pileCount: newPileCount,
-            activeParticipantId: nextPlayerId == myId ? 'me' : nextPlayerId,
+            activeParticipantId: normalizedNextPlayerId,
             currentPhase: SessionPhase.challenging,
+            currentRank: declaredRank,
             turnStartTime: turnStartTime,
             participants: updatedParticipants,
           );
@@ -640,23 +997,44 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
             stateStreamController.add(currentSessionState);
           }
 
-          activeEventActorId = playerId == myId ? 'me' : playerId;
+          activeEventActorId = normalizedPlayerId;
           lastCountClaimed = count;
 
           if (!eventController.isClosed) {
-            _lastEventType = SessionEventType.cardsPlayed;
-            _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
-            eventController.add(SessionEventType.cardsPlayed);
+            if (eventId != null && eventId == lastProcessedEventId) {
+              // Duplicate event, ignore
+            } else {
+              if (eventId != null) {
+                lastProcessedEventId = eventId;
+              }
+              _lastEventType = SessionEventType.cardsPlayed;
+              _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
+              eventController.add(SessionEventType.cardsPlayed);
+            }
           }
           break;
 
         case 'PASS':
           final nextPlayerId = data['nextPlayerId'] as String?;
-          final turnStartTime = data['turnStartTime'] as int?;
+          final normalizedNextPlayerId = _normalizePlayerId(
+            nextPlayerId,
+            myId,
+            mySessionId: mySessionId,
+          );
+          final turnStartTime = (data['turnStartTime'] as num?)?.toInt();
+
+          final updatedParticipants = currentSessionState.participants.map((p) {
+            final isNextActive = normalizedNextPlayerId != null
+                ? (p.id == normalizedNextPlayerId ||
+                      p.sessionId == nextPlayerId)
+                : p.isActive;
+            return p.copyWith(isActive: isNextActive);
+          }).toList();
 
           currentSessionState = currentSessionState.copyWith(
-            activeParticipantId: nextPlayerId == myId ? 'me' : nextPlayerId,
+            activeParticipantId: normalizedNextPlayerId,
             turnStartTime: turnStartTime,
+            participants: updatedParticipants,
           );
 
           if (!stateStreamController.isClosed) {
@@ -664,13 +1042,36 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
           }
 
           final playerId = data['playerId'] as String?;
-          activeEventActorId = playerId == myId ? 'me' : playerId;
+          activeEventActorId = _normalizePlayerId(
+            playerId,
+            myId,
+            mySessionId: mySessionId,
+          );
 
           if (!eventController.isClosed) {
-            _lastEventType = SessionEventType.passed;
-            _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
-            eventController.add(SessionEventType.passed);
+            if (eventId != null && eventId == lastProcessedEventId) {
+              // Duplicate event, ignore
+            } else {
+              if (eventId != null) {
+                lastProcessedEventId = eventId;
+              }
+              _lastEventType = SessionEventType.passed;
+              _lastEventTimestamp = DateTime.now().millisecondsSinceEpoch;
+              eventController.add(SessionEventType.passed);
+            }
           }
+          break;
+
+        case 'CHAT':
+          _processChat(Map<String, dynamic>.from(data));
+          break;
+
+        case 'EMOJI':
+          _processEmoji(Map<String, dynamic>.from(data));
+          break;
+
+        case 'TYPING':
+          _processTyping(Map<String, dynamic>.from(data));
           break;
 
         default:

@@ -1,5 +1,6 @@
 import '../../../../utils/app_logger.dart';
 import 'websocket_handler_base.dart';
+import '../../../domain/models/session_state.dart';
 import '../../../domain/models/unit.dart';
 import '../../../../../core/di/service_locator.dart';
 import '../../../../../core/constants/sound_assets.dart';
@@ -54,14 +55,13 @@ mixin WebSocketGameActionsMixin on WebSocketHandlerBase {
     }
   }
 
-  /// Sort the hand locally by suit and rank
+  /// Sort the hand locally by rank and then suit
   void sortHand() {
     final sortedHand = List<Unit>.from(currentSessionState.myHand)
       ..sort((a, b) {
-        if (a.type != b.type) {
-          return a.type.index.compareTo(b.type.index);
-        }
-        return a.rank.index.compareTo(b.rank.index);
+        final rankCmp = a.rank.index.compareTo(b.rank.index);
+        if (rankCmp != 0) return rankCmp;
+        return a.type.index.compareTo(b.type.index);
       });
 
     final newState = currentSessionState.copyWith(myHand: sortedHand);
@@ -74,6 +74,12 @@ mixin WebSocketGameActionsMixin on WebSocketHandlerBase {
   /// Reorder hand locally by dragging cards
   void reorderHand(int oldIndex, int newIndex) {
     final hand = List<Unit>.from(currentSessionState.myHand);
+    if (oldIndex < 0 || oldIndex >= hand.length) return;
+    if (oldIndex < newIndex) {
+      newIndex -= 1;
+    }
+    newIndex = newIndex.clamp(0, hand.length - 1);
+
     final unit = hand.removeAt(oldIndex);
     hand.insert(newIndex, unit);
 
@@ -86,6 +92,25 @@ mixin WebSocketGameActionsMixin on WebSocketHandlerBase {
 
   /// Leave the current room/game
   void leaveRoom(String roomCode) {
-    sendMessage({'type': 'LEAVE_ROOM'});
+    sendMessage({
+      'type': 'LEAVE_ROOM',
+      'data': {'roomCode': roomCode},
+    });
+    lastMove = null;
+    lastRankClaimed = null;
+    lastCountClaimed = 0;
+    isRevealingBluff = false;
+    isBluffSuccessful = null;
+    activeEventActorId = null;
+    lastProcessedEventId = null;
+    lastBluffWinnerId = null;
+    lastBluffLoserId = null;
+    gameLog.clear();
+    pNames.clear();
+    typingStatus.clear();
+    currentSessionState = SessionState.initial();
+    if (!stateStreamController.isClosed) {
+      stateStreamController.add(currentSessionState);
+    }
   }
 }

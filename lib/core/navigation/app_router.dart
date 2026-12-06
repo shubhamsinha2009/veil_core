@@ -47,26 +47,29 @@ class AppRouter {
     deck: (context) => const DeckCollectionScreen(),
     lobby: (context) => const LobbyScreen(),
     session: (context) {
-      final args =
-          ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-      final useWebSocket = args?['useWebSocket'] ?? false;
+      final rawArgs = ModalRoute.of(context)?.settings.arguments;
+      final useWebSocket = rawArgs is Map && rawArgs['useWebSocket'] == true;
       final handler = useWebSocket
           ? di.sl.webSocketSessionHandler
           : di.sl.gameSessionHandler;
 
-      return MultiBlocProvider(
-        providers: [
-          BlocProvider(create: (_) => SessionBloc(handler: handler)),
-          if (di.sl.voiceSessionHandler != null)
-            BlocProvider(
-              create: (_) => VoiceBloc(
-                myUserId: di.sl.authRepository.currentUser?.uid ?? 'unknown',
-                handler: di.sl.voiceSessionHandler!,
-              ),
-            ),
-        ],
-        child: const SessionScreen(),
-      );
+      if (!identical(di.sl.sessionBloc.handler, handler)) {
+        di.sl.sessionBloc.add(SessionHandlerSwapped(handler));
+      } else {
+        di.sl.sessionBloc.add(const HandlerSyncRequested());
+      }
+
+      if (di.sl.voiceSessionHandler != null) {
+        return BlocProvider(
+          create: (_) => VoiceBloc(
+            myUserId: di.sl.authRepository.currentUser?.uid ?? 'unknown',
+            handler: di.sl.voiceSessionHandler!,
+          ),
+          child: const SessionScreen(),
+        );
+      }
+
+      return const SessionScreen();
     },
     offlineLobby: (context) => const OfflineLobbyScreen(),
     joinRoom: (context) => const JoinRoomScreen(),
