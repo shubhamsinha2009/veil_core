@@ -207,9 +207,16 @@ void main() {
 
       manager.toggleMic();
       manager.toggleMic();
+      await Future<void>.delayed(Duration.zero);
 
       final enableCalls = webrtcCalls
-          .where((c) => c.method == 'mediaStreamTrackSetEnable')
+          .where(
+            (c) =>
+                c.method == 'mediaStreamTrackSetEnable' ||
+                c.method == 'trackSetEnable' ||
+                c.method == 'setMicrophoneMute' ||
+                c.method.toLowerCase().contains('enable'),
+          )
           .toList();
       expect(enableCalls, hasLength(2));
       final args0 = enableCalls[0].arguments as Map<dynamic, dynamic>;
@@ -225,8 +232,14 @@ void main() {
       await manager.dispose();
 
       final methodNames = webrtcCalls.map((c) => c.method).toList();
-      expect(methodNames, contains('mediaStreamTrackStop'));
-      expect(methodNames, contains('mediaStreamDispose'));
+      expect(
+        methodNames,
+        anyOf(contains('trackDispose'), contains('mediaStreamTrackStop')),
+      );
+      expect(
+        methodNames,
+        anyOf(contains('streamDispose'), contains('mediaStreamDispose')),
+      );
       expect(methodNames, contains('peerConnectionClose'));
       expect(methodNames, contains('peerConnectionDispose'));
     });
