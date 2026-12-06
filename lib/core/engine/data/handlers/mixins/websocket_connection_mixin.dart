@@ -639,10 +639,12 @@ mixin WebSocketConnectionMixin on WebSocketHandlerBase, WidgetsBindingObserver {
     reconnectAttempts = 0;
     isJoiningMatchmaking = false;
     lastUrl = null;
+    _connectivityDebounceTimer?.cancel();
+    _connectivityDebounceTimer = null;
+    _reconnectScheduleTimer?.cancel();
+    _reconnectScheduleTimer = null;
     if (connectionCompleter != null && !connectionCompleter!.isCompleted) {
-      connectionCompleter!.completeError(
-        StateError('Disconnected before connection completed'),
-      );
+      connectionCompleter!.complete();
     }
     connectionCompleter = null;
     _cleanupConnectionState();
