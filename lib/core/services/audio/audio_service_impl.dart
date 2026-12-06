@@ -7,12 +7,16 @@ import '../../di/service_locator.dart';
 
 class AudioServiceImpl implements AudioService {
   // --- Players ---
-  // --- Players ---
+  static const int _sfxPoolSize = 4;
   final AudioPlayer _bgmPlayer = AudioPlayer();
-  final AudioPlayer _sfxPlayer = AudioPlayer(); // For simple SFX (shared)
   final AudioCache _audioCache = AudioCache(prefix: 'assets/$_sfxPath');
-  // Note: For overlapping SFX, AudioPlayers supports "Low Latency" mode or multiple instances.
-  // For this implementation, we'll use AudioCache to pre-load freq used sounds.
+  late final List<AudioPlayer> _sfxPool = List.generate(_sfxPoolSize, (_) {
+    final p = AudioPlayer();
+    p.audioCache = _audioCache;
+    p.setReleaseMode(ReleaseMode.stop);
+    return p;
+  });
+  int _sfxPoolIndex = 0;
 
   // --- State ---
   AudioSettings _currentSettings = const AudioSettings(
@@ -215,18 +219,15 @@ class AudioServiceImpl implements AudioService {
     }
 
     try {
-      final player = AudioPlayer();
-
-      // Auto-dispose player after completion
-      player.onPlayerComplete.listen((event) {
-        player.dispose();
-      });
+      final player = _sfxPool[_sfxPoolIndex];
+      _sfxPoolIndex = (_sfxPoolIndex + 1) % _sfxPool.length;
 
       // Calculate volume
       double vol = _currentSettings.masterVolume;
       vol *= _currentSettings.sfxVolume;
       if (_isDucked) vol *= _duckSfxMultiplier;
 
+      await player.stop();
       await player.setVolume(vol.clamp(0.0, 1.0));
 
       final resolved = _resolveFilename(
@@ -234,7 +235,7 @@ class AudioServiceImpl implements AudioService {
         _currentSettings.sfxVariantIndex,
       );
       await player.play(
-        AssetSource('$_sfxPath$resolved'),
+        AssetSource(resolved),
         mode: PlayerMode.lowLatency,
       );
     } catch (e, stackTrace) {
@@ -341,6 +342,8 @@ class AudioServiceImpl implements AudioService {
   @override
   Future<void> dispose() async {
     await _bgmPlayer.dispose();
-    await _sfxPlayer.dispose();
+    for (final player in _sfxPool) {
+      await player.dispose();
+    }
   }
 }
