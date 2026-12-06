@@ -14,6 +14,7 @@ enum SessionPhase {
 
 class SessionState extends Equatable {
   final String roomId;
+  final String? roomCode;
   final List<Participant> participants;
   final List<Unit> myHand;
   final int pileCount;
@@ -32,6 +33,7 @@ class SessionState extends Equatable {
 
   const SessionState({
     required this.roomId,
+    this.roomCode,
     required this.participants,
     required this.myHand,
     required this.pileCount,
@@ -52,6 +54,7 @@ class SessionState extends Equatable {
   @override
   List<Object?> get props => [
     roomId,
+    roomCode,
     participants,
     myHand,
     pileCount,
@@ -83,6 +86,7 @@ class SessionState extends Equatable {
 
   SessionState copyWith({
     String? roomId,
+    String? roomCode,
     List<Participant>? participants,
     List<Unit>? myHand,
     int? pileCount,
@@ -104,6 +108,7 @@ class SessionState extends Equatable {
   }) {
     return SessionState(
       roomId: roomId ?? this.roomId,
+      roomCode: roomCode ?? this.roomCode,
       participants: participants ?? this.participants,
       myHand: myHand ?? this.myHand,
       pileCount: pileCount ?? this.pileCount,

@@ -326,6 +326,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       if (resolvedRoomId.isNotEmpty) {
         currentSessionState = currentSessionState.copyWith(
           roomId: resolvedRoomId,
+          roomCode: evt.roomCode.isNotEmpty ? evt.roomCode : null,
           createdAt: evt.createdAt ?? currentSessionState.createdAt,
         );
         if (!stateStreamController.isClosed) {
@@ -346,6 +347,7 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
       if (evt.roomCode.isNotEmpty) {
         currentSessionState = currentSessionState.copyWith(
           roomId: evt.roomCode,
+          roomCode: evt.roomCode,
           createdAt: evt.createdAt ?? currentSessionState.createdAt,
         );
         if (!stateStreamController.isClosed) {
@@ -374,6 +376,9 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
         roomId: evt.roomCode.isNotEmpty
             ? evt.roomCode
             : currentSessionState.roomId,
+        roomCode: evt.roomCode.isNotEmpty
+            ? evt.roomCode
+            : currentSessionState.roomCode,
         participants: evt.participants,
         createdAt: evt.createdAt ?? currentSessionState.createdAt,
       );
@@ -784,8 +789,15 @@ mixin WebSocketMessageHandlerMixin on WebSocketHandlerBase {
                 mySessionId: mySessionId,
               );
 
+    final incomingRoomCode = stateData['roomCode'] as String?;
+    final resolvedRoomCode =
+        (incomingRoomCode != null && incomingRoomCode.isNotEmpty)
+        ? incomingRoomCode
+        : currentSessionState.roomCode;
+
     final newState = SessionState(
       roomId: resolvedRoomId,
+      roomCode: resolvedRoomCode,
       participants: participants,
       myHand: myHand,
       pileCount: (stateData['pileCount'] as num?)?.toInt() ?? 0,
