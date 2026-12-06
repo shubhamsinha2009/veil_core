@@ -75,9 +75,6 @@ void main() {
     reset(mockUser);
     clearInteractions(mockNotificationBloc);
 
-    AppConfig.instance.isAdmin = false;
-    AppConfig.instance.adminUids = [];
-    AppConfig.instance.enableAdminDashboard = false;
     AppConfig.instance.enableVoiceChat = false;
 
     when(() => mockUser.uid).thenReturn('user-1');
@@ -98,7 +95,7 @@ void main() {
   });
 
   group('Veil Server Protocol Contract Tests', () {
-    test('AUTH_OK sets admin status, parses stats, and guards lobby BGM (#72, #98)', () async {
+    test('AUTH_OK parses stats and guards lobby BGM (#72, #98)', () async {
       final statsUpdates = <UserStats>[];
       final sub = handler.statsStream.listen(statsUpdates.add);
 
@@ -123,14 +120,11 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(handler.connectionStatus, ConnectionStatus.connected);
-      expect(AppConfig.instance.isAdmin, isTrue);
-      expect(AppConfig.instance.adminUids, contains('user-1'));
-      expect(AppConfig.instance.enableAdminDashboard, isTrue);
       expect(handler.lastStats?.coins, 750);
       expect(statsUpdates, hasLength(1));
       verify(() => mockAudioService.playBgm(SoundAssets.lobbyAmbience)).called(1);
 
-      // Simulate active gameplay, then reconnect AUTH_OK without isAdmin
+      // Simulate active gameplay, then reconnect AUTH_OK
       reset(mockAudioService);
       when(() => mockAudioService.playBgm(any())).thenAnswer((_) async {});
       when(() => mockAudioService.stopBgm()).thenAnswer((_) async {});
@@ -167,7 +161,6 @@ void main() {
         }),
       );
 
-      expect(AppConfig.instance.isAdmin, isFalse);
       verifyNever(() => mockAudioService.playBgm(SoundAssets.lobbyAmbience));
       await sub.cancel();
     });
