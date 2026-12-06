@@ -6,7 +6,6 @@ import '../../../../core/engine/data/handlers/websocket_session_handler.dart';
 import '../../../../core/services/system_status_service.dart';
 import '../../../../core/services/audio/audio_service_interface.dart';
 import '../../../../core/services/services.dart';
-import '../../../../core/navigation/app_router.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/constants/sound_assets.dart';
 import '../../../../core/engine/domain/models/session_state.dart';
@@ -197,9 +196,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     HomeFriendsMatchClicked event,
     Emitter<HomeState> emit,
   ) async {
-    if (FeatureFlags.enableFriendsMatchOffline) {
-      _emitEffect(emit, HomeNavigateTo(AppRouter.offlineLobby));
-    } else if (FeatureFlags.enableFriendsMatch) {
+    if (FeatureFlags.enableFriendsMatch) {
       _emitEffect(
         emit,
         HomeShowComingSoonDialog(
