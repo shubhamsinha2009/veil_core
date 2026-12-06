@@ -107,13 +107,15 @@ class HomeTopBar extends StatelessWidget {
                   backgroundImage: photoUrl.isNotEmpty
                       ? NetworkImage(photoUrl)
                       : null,
-                  onBackgroundImageError: (exception, stackTrace) {
-                    // Silently handle the error
-                    AppLogger.warning(
-                      'Failed to load profile image',
-                      exception: exception,
-                    );
-                  },
+                  onBackgroundImageError: photoUrl.isNotEmpty
+                      ? (exception, stackTrace) {
+                          // Silently handle the error
+                          AppLogger.warning(
+                            'Failed to load profile image',
+                            exception: exception,
+                          );
+                        }
+                      : null,
                   child: photoUrl.isEmpty
                       ? Icon(Icons.person, size: 20, color: palette.primary)
                       : null,

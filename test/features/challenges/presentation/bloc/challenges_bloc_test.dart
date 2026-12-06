@@ -44,6 +44,10 @@ void main() {
     when(
       () => mockRepository.challengesStream,
     ).thenAnswer((_) => challengesController.stream);
+    when(
+      () => mockRepository.claimResultStream,
+    ).thenAnswer((_) => const Stream<Map<String, dynamic>>.empty());
+    when(() => mockRepository.isConnected).thenReturn(true);
     when(() => mockRepository.fetchChallenges()).thenReturn(null);
     when(() => mockRepository.claimReward(any())).thenReturn(null);
   });

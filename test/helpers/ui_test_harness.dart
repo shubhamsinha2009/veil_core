@@ -368,6 +368,13 @@ class UiTestHarness {
       // ignore: invalid_use_of_protected_member
       () => firebaseAuthPlatform.delegateFor(app: any(named: 'app')),
     ).thenReturn(firebaseAuthPlatform);
+    when(
+      // ignore: invalid_use_of_protected_member
+      () => firebaseAuthPlatform.setInitialValues(
+        currentUser: any(named: 'currentUser'),
+        languageCode: any(named: 'languageCode'),
+      ),
+    ).thenReturn(firebaseAuthPlatform);
     when(() => firebaseAuthPlatform.currentUser).thenReturn(null);
     when(
       () => firebaseAuthPlatform.authStateChanges(),

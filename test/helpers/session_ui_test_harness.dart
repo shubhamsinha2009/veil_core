@@ -71,6 +71,7 @@ Future<void> initSessionUiTestHarness() async {
     registerFallbackValue(HandSortRequested());
     registerFallbackValue(const ShowErrorNotification(''));
     registerFallbackValue(const ShowSuccessNotification(''));
+    registerFallbackValue(HapticType.light);
 
     const connectivityChannel = MethodChannel(
       'dev.fluttercommunity.plus/connectivity',
@@ -134,6 +135,7 @@ void resetSessionUiTestMocks() {
   when(() => testAuthRepository.currentUser).thenReturn(null);
   when(() => testStorageService.getBool(any())).thenReturn(null);
   when(() => testAudioService.playSfx(any())).thenAnswer((_) async {});
+  when(() => testAudioService.triggerHaptic(any())).thenReturn(null);
 
   when(
     () => testGameSessionHandler.startGame(
@@ -148,6 +150,12 @@ void resetSessionUiTestMocks() {
   when(
     () => testWebSocketSessionHandler.startPrivateGame(any()),
   ).thenReturn(null);
+  when(
+    () => testWebSocketSessionHandler.connectionStatusStream,
+  ).thenAnswer((_) => const Stream<ConnectionStatus>.empty());
+  when(
+    () => testWebSocketSessionHandler.connectionStatus,
+  ).thenReturn(ConnectionStatus.connected);
 
   AppConfig.instance.enableVoiceChat = false;
   AppConfig.instance.enableGameChat = false;

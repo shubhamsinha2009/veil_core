@@ -81,7 +81,7 @@ void main() {
             setState: (fn) => fn(),
             cardAnimations: cardAnimations,
             turnPopups: turnPopups,
-            activeEmojis: const [],
+            activeEmojis: [],
             isWebSocket: () => isWebSocket,
           );
 
@@ -92,7 +92,7 @@ void main() {
             cardAnimations: cardAnimations,
             turnPopups: turnPopups,
             navigation: navigation,
-            activeEmojis: const [],
+            activeEmojis: [],
             showChat: showChat,
             showEmoji: showEmoji,
             onToggleChat: onToggleChat ?? () {},

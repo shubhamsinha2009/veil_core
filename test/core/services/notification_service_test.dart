@@ -60,6 +60,12 @@ class FakeFirebaseMessagingPlatform extends Fake
   FirebaseMessagingPlatform delegateFor({FirebaseApp? app}) => this;
 
   @override
+  FirebaseMessagingPlatform setInitialValues({bool? isAutoInitEnabled}) => this;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream<String>.empty();
+
+  @override
   Future<NotificationSettings> requestPermission({
     bool alert = true,
     bool announcement = false,
