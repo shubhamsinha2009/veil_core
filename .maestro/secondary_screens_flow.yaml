@@ -1,0 +1,24 @@
+appId: com.veil.bluff
+---
+- launchApp:
+    clearState: true
+
+- tapOn:
+    text: "Allow"
+    optional: true
+
+- extendedWaitUntil:
+    visible: "PLAY AS GUEST"
+    timeout: 15000
+- tapOn: "PLAY AS GUEST"
+
+- extendedWaitUntil:
+    visible: "PLAY ONLINE"
+    timeout: 15000
+
+# Verify private room entry points are visible
+- scrollUntilVisible:
+    element: "CREATE ROOM"
+    direction: DOWN
+- assertVisible: "CREATE ROOM"
+- assertVisible: "JOIN ROOM"
