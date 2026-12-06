@@ -1,3 +1,5 @@
+import 'package:http/http.dart' as http;
+import '../config/app_config.dart';
 import '../repositories/session_repository.dart';
 import '../engine/domain/models/session_state.dart';
 import '../engine/domain/models/session_enums.dart';
@@ -56,8 +58,23 @@ class WebSocketSessionRepository implements SessionRepository {
   }
 
   @override
-  Future<void> deleteAccount() async {
-    _handler.deleteAccount();
+  Future<void> deleteAccount(String authToken) async {
+    final uri = Uri.parse('${AppConfig.instance.apiBaseUrl}/user');
+    final response = await http
+        .delete(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $authToken',
+            'Content-Type': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Failed to delete server account data (${response.statusCode})',
+      );
+    }
+    await disconnect();
   }
 
   @override

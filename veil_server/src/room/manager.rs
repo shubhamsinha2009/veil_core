@@ -210,6 +210,44 @@ impl Manager {
         client.state.lock().await.user_id.is_some()
     }
 
+    /// Evicts a deleted user from any active room, lobby count, and live WS sessions.
+    pub async fn evict_deleted_user(&self, uid: &str) {
+        let removed_room = self.player_rooms.write().await.remove(uid);
+        if let Some(room) = removed_room {
+            {
+                let mut lobby = self.active_lobby.lock().await;
+                if let Some(l) = lobby.as_mut()
+                    && l.room.id == room.id
+                {
+                    l.count = l.count.saturating_sub(1);
+                    if l.count == 0 {
+                        *lobby = None;
+                    }
+                }
+            }
+            room.disconnect(uid.to_string(), 0).await;
+        }
+
+        let clients: Vec<ClientHandle> = self.clients.read().await.values().cloned().collect();
+        for c in clients {
+            let mut st = c.state.lock().await;
+            if st.user_id.as_deref() == Some(uid) {
+                if let Some(room) = st.current_room.take() {
+                    let conn_id = c.conn_id;
+                    drop(st);
+                    room.disconnect(uid.to_string(), conn_id).await;
+                } else {
+                    drop(st);
+                }
+                self.send_error(
+                    &c,
+                    err_code::ACCOUNT_DELETED,
+                    "Your account has been permanently deleted",
+                );
+            }
+        }
+    }
+
     fn spawn_workers(
         &self,
         mut room_stop_rx: mpsc::Receiver<String>,

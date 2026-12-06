@@ -121,6 +121,47 @@ void main() {
     );
 
     blocTest<AuthBloc, AuthState>(
+      'reauthenticates before deleting server and Firebase account on DeleteAccountRequested',
+      build: () {
+        when(() => mockAuthRepository.reauthenticate()).thenAnswer((_) async {});
+        when(
+          () => mockAuthRepository.getIdToken(forceRefresh: true),
+        ).thenAnswer((_) async => 'fresh-token');
+        when(
+          () => mockSessionRepository.deleteAccount('fresh-token'),
+        ).thenAnswer((_) async {});
+        when(() => mockAuthRepository.deleteAccount()).thenAnswer((_) async {});
+        return authBloc;
+      },
+      act: (bloc) => bloc.add(DeleteAccountRequested()),
+      expect: () => [isA<AuthLoading>(), isA<Unauthenticated>()],
+      verify: (_) {
+        verifyInOrder([
+          () => mockAuthRepository.reauthenticate(),
+          () => mockAuthRepository.getIdToken(forceRefresh: true),
+          () => mockSessionRepository.deleteAccount('fresh-token'),
+          () => mockAuthRepository.deleteAccount(),
+        ]);
+      },
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'aborts DeleteAccountRequested without deleting server data if reauthenticate fails',
+      build: () {
+        when(
+          () => mockAuthRepository.reauthenticate(),
+        ).thenThrow(Exception('User cancelled'));
+        return authBloc;
+      },
+      act: (bloc) => bloc.add(DeleteAccountRequested()),
+      expect: () => [isA<AuthLoading>(), isA<AuthFailure>()],
+      verify: (_) {
+        verifyNever(() => mockSessionRepository.deleteAccount(any()));
+        verifyNever(() => mockAuthRepository.deleteAccount());
+      },
+    );
+
+    blocTest<AuthBloc, AuthState>(
       'emits [AuthLoading, Unauthenticated] for silent sign in with no user',
       build: () {
         when(() => mockAuthRepository.currentUser).thenReturn(null);

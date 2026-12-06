@@ -145,15 +145,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      // 1. Notify Backend to scrub data
-      await _sessionRepository.deleteAccount();
+      // 1. Re-authenticate first (non-anonymous users) so cancelling re-auth never deletes server data
+      final currentUser = _authRepository.currentUser;
+      if (currentUser == null || !currentUser.isAnonymous) {
+        await _authRepository.reauthenticate();
+      }
 
-      // 2. Delete from Firebase (handles re-auth internally)
+      final token = await _authRepository.getIdToken(forceRefresh: true);
+      if (token == null || token.isEmpty) {
+        throw Exception('Missing authentication token');
+      }
+
+      // 2. Delete backend data via authenticated HTTP DELETE /api/user and disconnect WS
+      await _sessionRepository.deleteAccount(token);
+
+      // 3. Delete Firebase user and revoke OAuth grant
       await _authRepository.deleteAccount();
 
       emit(Unauthenticated());
     } catch (e) {
       emit(AuthFailure(f.UnknownFailure(ErrorMessages.getFromException(e))));
+      final stillSignedIn = _authRepository.currentUser;
+      if (stillSignedIn != null) {
+        emit(Authenticated(stillSignedIn));
+      }
     }
   }
 
