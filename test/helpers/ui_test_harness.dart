@@ -491,6 +491,7 @@ class UiTestHarness {
     when(
       () => systemStatusService.currentStatus,
     ).thenReturn(SystemStatus.healthy());
+    when(() => systemStatusService.refresh()).thenAnswer((_) async {});
 
     // Default StorageService stubs
     when(() => storageService.getInt(any())).thenReturn(null);

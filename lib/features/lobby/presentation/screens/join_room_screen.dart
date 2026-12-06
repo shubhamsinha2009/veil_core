@@ -136,77 +136,90 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.all(Responsive.w(AppDimens.paddingM)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'ENTER ROOM CODE',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: Responsive.sp(12),
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: EdgeInsets.all(Responsive.w(AppDimens.paddingM)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight:
+                    (constraints.maxHeight -
+                            Responsive.w(AppDimens.paddingM) * 2)
+                        .clamp(0.0, double.infinity),
               ),
-              SizedBox(height: Responsive.h(8)),
-              _buildTextField(
-                controller: _codeController,
-                icon: Icons.vpn_key,
-                hint: 'e.g. ABC123',
-                isUppercase: true,
-              ),
-
-              SizedBox(height: Responsive.h(AppDimens.paddingL)),
-
-              Text(
-                'PASSWORD (OPTIONAL)',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: Responsive.sp(12),
-                ),
-              ),
-              SizedBox(height: Responsive.h(8)),
-              _buildTextField(
-                controller: _passwordController,
-                icon: Icons.lock,
-                hint: 'Room password',
-                isPassword: true,
-              ),
-
-              SizedBox(height: Responsive.h(AppDimens.paddingM)),
-
-              // Spectator Toggle
-              Row(
-                children: [
-                  Checkbox(
-                    value: _isSpectator,
-                    activeColor: AppColors.primary,
-                    checkColor: Colors.black,
-                    side: BorderSide(color: AppColors.textTertiary),
-                    onChanged: (val) =>
-                        setState(() => _isSpectator = val ?? false),
-                  ),
-                  Text(
-                    'Join as Spectator',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: Responsive.sp(14),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ENTER ROOM CODE',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: Responsive.sp(12),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    SizedBox(height: Responsive.h(8)),
+                    _buildTextField(
+                      controller: _codeController,
+                      icon: Icons.vpn_key,
+                      hint: 'e.g. ABC123',
+                      isUppercase: true,
+                    ),
 
-              const Spacer(),
+                    SizedBox(height: Responsive.h(AppDimens.paddingL)),
 
-              SizedBox(
-                width: double.infinity,
-                child: PrimaryButton(
-                  label: _isJoining ? 'Joining...' : 'Join Room',
-                  icon: Icons.login,
-                  onPressed: _isJoining ? null : _handleJoinRoom,
+                    Text(
+                      'PASSWORD (OPTIONAL)',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: Responsive.sp(12),
+                      ),
+                    ),
+                    SizedBox(height: Responsive.h(8)),
+                    _buildTextField(
+                      controller: _passwordController,
+                      icon: Icons.lock,
+                      hint: 'Room password',
+                      isPassword: true,
+                    ),
+
+                    SizedBox(height: Responsive.h(AppDimens.paddingM)),
+
+                    // Spectator Toggle
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _isSpectator,
+                          activeColor: AppColors.primary,
+                          checkColor: Colors.black,
+                          side: BorderSide(color: AppColors.textTertiary),
+                          onChanged: (val) =>
+                              setState(() => _isSpectator = val ?? false),
+                        ),
+                        Text(
+                          'Join as Spectator',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: Responsive.sp(14),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const Spacer(),
+                    SizedBox(height: Responsive.h(16)),
+
+                    SizedBox(
+                      width: double.infinity,
+                      child: PrimaryButton(
+                        label: _isJoining ? 'Joining...' : 'Join Room',
+                        icon: Icons.login,
+                        onPressed: _isJoining ? null : _handleJoinRoom,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

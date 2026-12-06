@@ -312,6 +312,7 @@ class BluffApp extends StatelessWidget {
       child: BlocBuilder<ThemeBloc, ThemeState>(
         builder: (context, themeState) {
           return MaterialApp(
+            navigatorKey: di.sl.navigationService.navigatorKey,
             title: 'Bluff',
             debugShowCheckedModeBanner: AppConfig.instance.isDevelopment,
             theme: AppTheme.getTheme(themeState.mode),
