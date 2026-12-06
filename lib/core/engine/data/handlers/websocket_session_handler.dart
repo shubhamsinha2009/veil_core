@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import '../../../../core/config/app_config.dart';
 
 import '../../domain/handlers/game_session_handler.dart';
 import '../../domain/handlers/voice_session_handler.dart';
