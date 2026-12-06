@@ -93,9 +93,6 @@ void main() {
         await tester.tap(find.text('PLAY ONLINE'));
         await tester.tap(find.text('CREATE\nROOM'));
         await tester.tap(find.text('JOIN\nROOM'));
-
-        await tester.ensureVisible(find.text('Daily Challenge'));
-        await tester.tap(find.text('Daily Challenge'));
         await tester.pump();
 
         verify(
@@ -109,9 +106,6 @@ void main() {
         ).called(1);
         verify(
           () => homeBloc.add(any(that: isA<HomeJoinRoomClicked>())),
-        ).called(1);
-        verify(
-          () => homeBloc.add(any(that: isA<HomeDailyChallengeClicked>())),
         ).called(1);
       },
     );

@@ -34,8 +34,6 @@ class HomeJoinRoomClicked extends HomeEvent {
   List<Object?> get props => [stats];
 }
 
-class HomeDailyChallengeClicked extends HomeEvent {}
-
 class HomeBottomNavTapped extends HomeEvent {
   final int index;
   const HomeBottomNavTapped(this.index);

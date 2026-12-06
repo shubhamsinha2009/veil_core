@@ -78,16 +78,8 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       if (!mounted) return;
       context.read<SessionBloc>().add(SessionHandlerSwapped(handler));
 
-      // 4. Join Room
-      await handler.joinPrivateRoom(
-        code,
-        password: _passwordController.text.isEmpty
-            ? null
-            : _passwordController.text,
-        isSpectator: _isSpectator,
-      );
-
-      // 5. Listen for success - store subscription
+      // 4. Subscribe before sending so RoomJoined/RoomError cannot be missed or leaked
+      await _roomEventSubscription?.cancel();
       _roomEventSubscription = handler.roomEventStream.listen((event) {
         if (event is RoomJoined) {
           if (mounted) {
@@ -102,6 +94,15 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           }
         }
       });
+
+      // 5. Join Room
+      await handler.joinPrivateRoom(
+        code,
+        password: _passwordController.text.isEmpty
+            ? null
+            : _passwordController.text,
+        isSpectator: _isSpectator,
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(

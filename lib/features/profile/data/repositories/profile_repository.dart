@@ -73,7 +73,9 @@ class ProfileRepository {
 
   /// Check if a user is your friend
   Future<bool> isFriend(String userId) async {
-    return _handler.currentFriends.any((f) => f.friendId == userId);
+    return _handler.currentFriends.any(
+      (f) => f.friendId == userId || f.userId == userId,
+    );
   }
 
   /// Add a user as a friend

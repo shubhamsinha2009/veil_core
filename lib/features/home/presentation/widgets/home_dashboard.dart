@@ -7,7 +7,6 @@ import 'home_top_bar.dart';
 import 'home_stat_item.dart';
 import 'home_play_online_card.dart';
 import 'home_private_room_section.dart';
-import 'home_daily_challenge_card.dart';
 
 class HomeDashboard extends StatelessWidget {
   final AppColorPalette palette;
@@ -95,8 +94,6 @@ class HomeDashboard extends StatelessWidget {
                     ),
                     const SizedBox(height: 24),
                     HomePrivateRoomSection(palette: palette, stats: stats),
-                    const SizedBox(height: 32),
-                    HomeDailyChallengeCard(palette: palette),
                     const SizedBox(height: 32),
                   ],
                 ),

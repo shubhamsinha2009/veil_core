@@ -108,7 +108,13 @@ class _MatchmakingViewState extends State<_MatchmakingView>
         context,
         palette,
         context.read<MatchmakingBloc>(),
-      );
+      ).then((shouldLeave) {
+        if (shouldLeave == true &&
+            context.mounted &&
+            Navigator.of(context).canPop()) {
+          Navigator.pop(context);
+        }
+      });
     } else if (effect is MatchmakingPop) {
       if (Navigator.of(context).canPop()) {
         Navigator.pop(context);

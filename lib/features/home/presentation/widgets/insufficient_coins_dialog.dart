@@ -38,7 +38,7 @@ class InsufficientCoinsDialog extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Refill your coins or complete daily challenges to earn more!',
+            'Refill your coins to jump back into a match!',
             style: GoogleFonts.inter(color: palette.textTertiary, fontSize: 12),
           ),
         ],

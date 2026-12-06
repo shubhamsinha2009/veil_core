@@ -52,9 +52,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(
-          'Refill your coins or complete daily challenges to earn more!',
-        ),
+        find.text('Refill your coins to jump back into a match!'),
         findsOneWidget,
       );
 

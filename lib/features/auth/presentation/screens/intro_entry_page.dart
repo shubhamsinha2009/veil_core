@@ -104,9 +104,11 @@ class _IntroEntryPageState extends State<IntroEntryPage>
                             ),
                           ),
                           child: OutlinedButton(
-                            onPressed: () => context.read<AuthBloc>().add(
-                              GoogleSignInRequested(),
-                            ),
+                            onPressed: state is AuthLoading
+                                ? null
+                                : () => context.read<AuthBloc>().add(
+                                    GoogleSignInRequested(),
+                                  ),
                             style: OutlinedButton.styleFrom(
                               side: const BorderSide(
                                 color: Color(0xFFE5A043),

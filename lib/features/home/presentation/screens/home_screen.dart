@@ -119,7 +119,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               homeState: homeState,
                             ),
                             FriendsScreen(onBack: () => _goHome(context)),
-                            LeaderboardScreen(onBack: () => _goHome(context)),
                             SettingsScreen(onBack: () => _goHome(context)),
                           ],
                         ),

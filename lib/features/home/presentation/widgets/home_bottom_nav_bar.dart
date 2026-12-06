@@ -29,10 +29,6 @@ class HomeBottomNavBar extends StatelessWidget {
       items: const [
         BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: ''),
         BottomNavigationBarItem(icon: Icon(Icons.people_outline), label: ''),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.emoji_events_outlined),
-          label: '',
-        ),
         BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: ''),
       ],
     );
