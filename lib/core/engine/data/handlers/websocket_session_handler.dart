@@ -363,8 +363,12 @@ class WebSocketSessionHandler extends GameSessionHandler
   Future<void> refreshStats(String userId) async {
     if (userId.isEmpty) return;
     try {
+      final token = await sl.authRepository.getIdToken();
+      if (token == null || token.isEmpty) return;
       final uri = Uri.parse('${AppConfig.instance.apiBaseUrl}/users/$userId');
-      final response = await http.get(uri).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final statsJson = data['stats'];

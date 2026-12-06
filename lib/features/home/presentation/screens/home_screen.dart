@@ -97,7 +97,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: BlocBuilder<HomeBloc, HomeState>(
                 buildWhen: (previous, current) =>
                     previous.tabIndex != current.tabIndex ||
-                    previous.systemStatus != current.systemStatus,
+                    previous.systemStatus != current.systemStatus ||
+                    previous.hasActiveSession != current.hasActiveSession ||
+                    previous.greeting != current.greeting,
                 builder: (context, homeState) {
                   final selectedIndex = homeState.tabIndex;
 

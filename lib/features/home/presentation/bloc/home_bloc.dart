@@ -156,7 +156,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     Emitter<HomeState> emit,
   ) async {
     if (FeatureFlags.enablePrivateRooms) {
-      if (!_hasSufficientCoins(event.stats, emit)) return;
       _emitEffect(emit, HomeNavigateTo('/create_room'));
     } else {
       _emitEffect(
@@ -176,7 +175,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     Emitter<HomeState> emit,
   ) async {
     if (FeatureFlags.enablePrivateRooms) {
-      if (!_hasSufficientCoins(event.stats, emit)) return;
       _emitEffect(emit, HomeNavigateTo('/join_room'));
     } else {
       _emitEffect(
