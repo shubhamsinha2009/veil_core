@@ -15,7 +15,6 @@ import 'package:veil_core/features/home/presentation/widgets/insufficient_coins_
 import 'package:veil_core/features/home/presentation/widgets/rejoin_game_dialog.dart';
 import 'package:veil_core/features/home/presentation/widgets/system_status_diagnostics_modal.dart';
 import 'package:veil_core/features/settings/presentation/screens/settings_screen.dart';
-import 'package:veil_core/features/social/presentation/screens/friends_screen.dart';
 
 import '../../../../helpers/ui_test_harness.dart';
 
@@ -184,8 +183,7 @@ void main() {
       'shows ComingSoonModal for disabled tabs and switches IndexedStack for enabled tabs',
       (tester) async {
         UiTestHarness.setTestScreenSize(tester);
-        AppConfig.instance.enableInnerCircle = true;
-        AppConfig.instance.enableGlobalRankings = false;
+        AppConfig.instance.enableInnerCircle = false;
 
         final statusController = StreamController<SystemStatus>.broadcast();
         when(
@@ -197,32 +195,21 @@ void main() {
         );
         await tester.pump();
 
-        // Tap Leaderboard tab (index 2, disabled -> ComingSoonModal)
-        await tester.tap(
-          find.descendant(
-            of: find.byType(BottomNavigationBar),
-            matching: find.byIcon(Icons.emoji_events_outlined),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.byType(ComingSoonModal), findsOneWidget);
-        expect(find.text('Global Rankings'), findsOneWidget);
-        await tester.tap(find.text('GOT IT'));
-        await tester.pumpAndSettle();
-
-        // Tap Friends tab (index 1, enabled -> switches IndexedStack)
+        // Tap Friends tab (index 1, disabled -> ComingSoonModal)
         await tester.tap(
           find.descendant(
             of: find.byType(BottomNavigationBar),
             matching: find.byIcon(Icons.people_outline),
           ),
         );
-        await tester.pump();
-        expect(find.byType(FriendsScreen), findsOneWidget);
-        expect(find.text('THE INNER CIRCLE'), findsOneWidget);
+        await tester.pumpAndSettle();
 
-        // Tap Settings tab (index 4 -> SettingsScreen)
+        expect(find.byType(ComingSoonModal), findsOneWidget);
+        expect(find.text('Inner Circle'), findsOneWidget);
+        await tester.tap(find.text('GOT IT'));
+        await tester.pumpAndSettle();
+
+        // Tap Settings tab (index 2 -> SettingsScreen)
         await tester.tap(
           find.descendant(
             of: find.byType(BottomNavigationBar),

@@ -49,7 +49,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeNewGameConfirmed>(_onNewGameConfirmed);
     on<HomeCreateRoomClicked>(_onCreateRoomClicked);
     on<HomeJoinRoomClicked>(_onJoinRoomClicked);
-    on<HomeDailyChallengeClicked>(_onDailyChallengeClicked);
     on<HomeBottomNavTapped>(_onBottomNavTapped);
     on<HomeRefillCoinsClicked>(_onRefillCoinsClicked);
     on<HomeSystemStatusChanged>(_onSystemStatusChanged);
@@ -219,25 +218,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
   }
 
-  Future<void> _onDailyChallengeClicked(
-    HomeDailyChallengeClicked event,
-    Emitter<HomeState> emit,
-  ) async {
-    if (FeatureFlags.enableDailyChallenges) {
-      _emitEffect(emit, HomeNavigateTo('/challenges'));
-    } else {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Daily Challenges',
-          description:
-              'Complete daily challenges to earn rewards and climb the leaderboard!',
-          icon: Icons.track_changes,
-        ),
-      );
-    }
-  }
-
   Future<void> _onBottomNavTapped(
     HomeBottomNavTapped event,
     Emitter<HomeState> emit,
@@ -251,18 +231,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           description:
               'Connect with your close friends and track your group play.',
           icon: Icons.people_outline,
-        ),
-      );
-      return;
-    }
-    if (event.index == 2 && !FeatureFlags.enableGlobalRankings) {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Global Rankings',
-          description:
-              'See where you stand against the best players world-wide.',
-          icon: Icons.emoji_events_outlined,
         ),
       );
       return;
