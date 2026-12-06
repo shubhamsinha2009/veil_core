@@ -1,0 +1,15 @@
+[Unit]
+Description=Veil SQLite & Avatar Uploads Backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/veil/backup.env
+# Install backup_db.sh to /usr/local/bin/veil-backup.sh (chmod +x)
+ExecStart=/usr/local/bin/veil-backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=veil-backup

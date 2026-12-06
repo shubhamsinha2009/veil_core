@@ -6,49 +6,48 @@
 Bluff: Multiplayer Card Game
 
 **Short description:** (80 chars max)
-Bluff Card Game: Multiplayer Cheat Game - Play Online & Offline with Friends
+Bluff Card Game: Online Multiplayer Cheat & Strategy Card Game
 
 **Full description:** (4000 chars max)
-Master the art of deception in Bluff - the ultimate multiplayer card game! Also known as Cheat, I Doubt It, or BS, this classic bluffing card game brings the excitement of poker-style deception to your mobile device with online multiplayer and offline modes.
+Master the art of deception in Bluff - the ultimate online multiplayer card game! Also known as Cheat, I Doubt It, or BS, this classic bluffing card game brings the excitement of poker-style deception to your mobile device with real-time online multiplayer and AI bot practice matches.
 
-Challenge your friends or players worldwide in this addictive card game where strategy meets psychology. Perfect for fans of card games, board games, and party games!
+Challenge players worldwide in this addictive card game where strategy meets psychology. Perfect for fans of card games, board games, and party games!
 
 **Key Features:**
 
 🌍 **Online Multiplayer Card Game**
-Play real-time multiplayer matches with friends or opponents worldwide. Fast matchmaking connects you instantly to other card game enthusiasts. Compete in ranked matches or casual games.
+Play real-time multiplayer matches with players worldwide. Fast matchmaking connects you instantly to 2-10 player tables in a fair, server-authoritative game engine.
 
+🤖 **Practice Against Smart AI Bots**
+Sharpen your bluffing skills anytime in bot matches. Test bold bluffs, read opponent patterns, and learn turn timing before jumping into live tables.
 
-📶 **Offline Card Game & Local Multiplayer**
-No internet? No problem! Play offline with friends nearby using Local Hotspot mode, or practice your bluffing skills against intelligent AI bots. Perfect for offline gaming on the go.
+🪙 **Coin Stakes & Player Progression**
+Wager coins in every online match, track your wins and match history, and rise through the court ranks from Novice to Legend.
 
-🏆 **Daily Challenges & Rewards**
-Complete unique daily challenges to earn coins, unlock achievements, and collect special items. Climb the leaderboards and become the ultimate bluff master!
-
-🎨 **Customizable Themes & Avatars**
-Personalize your card game experience. Unlock and choose from a variety of card decks, table backgrounds, and avatars. Make the game truly yours!
+🎨 **Player Profiles & Custom Avatars**
+Personalize your court identity with a custom display name and uploaded avatar so opponents recognize you at the table.
 
 🎮 **Free to Play Card Game**
-Download and play for free! Enjoy the complete multiplayer card game experience without any paywalls.
+Download and play for free! Enjoy the complete online multiplayer card game experience without paywalls.
 
 **How to Play Bluff:**
-1. Players take turns playing cards face down in the center pile
+1. Players take turns playing 1-4 cards face down in the center pile
 2. Declare what rank of cards you're playing (e.g., "Two Kings")
 3. You can play the actual cards or **BLUFF** with different cards
-4. Any player can call "BLUFF!" if they suspect you're lying
-5. If caught bluffing, you pick up the entire pile. If you were honest, the accuser picks up the pile!
-6. First player to get rid of all their cards wins the game!
+4. The next player in turn order can call "BLUFF!" if they suspect you're lying, or pass to transfer the challenge right to the following player
+5. If caught bluffing, you pick up the entire pile. If you were honest, the challenger picks up the pile!
+6. First player to get rid of all their cards (and survive any challenge on their final play) wins the game!
 
 **Why Play Bluff?**
 ✓ Classic card game loved by millions worldwide
 ✓ Easy to learn, hard to master gameplay
-✓ Perfect party game for 2-10 players
-✓ Play online or offline anytime, anywhere
-✓ Regular updates with new features and events
+✓ Fast-paced tables for 2-10 players
+✓ Real-time turn timers and smooth card animations
+✓ Regular updates and balance improvements
 ✓ Family-friendly card game for all ages
 
 **Popular Search Terms:**
-Bluff card game, Cheat card game, I Doubt It, BS card game, multiplayer card games, online card games with friends, offline card games, free card games, party card games, bluffing games, strategy card games
+Bluff card game, Cheat card game, I Doubt It, BS card game, multiplayer card games, online card games, free card games, party card games, bluffing games, strategy card games
 
 Download Bluff now and become the ultimate card game champion! Perfect for fans of UNO, Poker, Rummy, and other classic card games.
 
