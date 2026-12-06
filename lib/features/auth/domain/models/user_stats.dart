@@ -8,6 +8,7 @@ class UserStats extends Equatable {
   final int losses;
   final String rank;
   final int coins;
+  final String? photoUrl;
 
   const UserStats({
     required this.userId,
@@ -17,6 +18,7 @@ class UserStats extends Equatable {
     this.losses = 0,
     this.rank = 'Novice',
     this.coins = 1000,
+    this.photoUrl,
   });
 
   factory UserStats.fromJson(Map<String, dynamic> json) {
@@ -28,6 +30,7 @@ class UserStats extends Equatable {
       losses: json['losses'] as int? ?? 0,
       rank: json['rank'] as String? ?? 'Novice',
       coins: json['coins'] as int? ?? 1000,
+      photoUrl: (json['photoUrl'] ?? json['avatarUrl']) as String?,
     );
   }
 
@@ -40,6 +43,7 @@ class UserStats extends Equatable {
       'losses': losses,
       'rank': rank,
       'coins': coins,
+      if (photoUrl != null) 'photoUrl': photoUrl,
     };
   }
 
@@ -57,5 +61,6 @@ class UserStats extends Equatable {
     losses,
     rank,
     coins,
+    photoUrl,
   ];
 }

@@ -60,9 +60,9 @@ class MatchHistoryList extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  "${isWin ? '+' : ''}${match.potAmount} 🪙",
+                  isWin ? "+${match.potAmount} 🪙" : "0 🪙",
                   style: GoogleFonts.inter(
-                    color: Colors.white,
+                    color: isWin ? Colors.white : Colors.white54,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

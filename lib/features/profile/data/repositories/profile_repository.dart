@@ -14,54 +14,29 @@ class ProfileRepository {
 
   /// Get a user's profile by their ID
   Future<UserProfile> getProfile(String userId) async {
-    // For MVP, we'll use the current user's data if it's their own profile
     final currentUser = FirebaseAuth.instance.currentUser;
     final isOwnProfile = currentUser?.uid == userId;
 
-    if (isOwnProfile && currentUser != null) {
-      // Use cached stats from WebSocket handler if available
-      final stats =
-          _handler.lastStats ??
-          const UserStats(
-            userId: '',
-            name: '',
-            gamesPlayed: 0,
-            wins: 0,
-            losses: 0,
-            rank: 'Novice',
-            coins: 1000,
-          );
-
-      return UserProfile(
-        userId: currentUser.uid,
-        name: currentUser.displayName ?? 'Unknown',
-        photoUrl: currentUser.photoURL,
-        bio: null, // Not implemented yet
-        stats: stats,
-        isOnline: true,
-        isFriend: false,
-        joinedDate: currentUser.metadata.creationTime ?? DateTime.now(),
-      );
-    }
-
-    // For other users, fetch from backend API
     try {
       final url = Uri.parse('${AppConfig.instance.apiBaseUrl}/users/$userId');
-      final response = await http.get(url);
+      final response = await http.get(url).timeout(const Duration(seconds: 6));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-
-        // Check if friend
-        final isFriend = await this.isFriend(userId);
+        final isFriend = isOwnProfile ? false : await this.isFriend(userId);
 
         return UserProfile(
           userId: userId,
-          name: data['name'] ?? 'Unknown',
-          photoUrl: data['photoUrl'],
+          name:
+              (data['name'] as String?) ??
+              (isOwnProfile ? currentUser?.displayName : null) ??
+              'Unknown',
+          photoUrl:
+              (data['photoUrl'] as String?) ??
+              (isOwnProfile ? currentUser?.photoURL : null),
           bio: data['bio'],
           stats: UserStats.fromJson(data['stats'] ?? {}),
-          isOnline: data['isOnline'] ?? false,
+          isOnline: isOwnProfile ? true : (data['isOnline'] ?? false),
           isFriend: isFriend,
           joinedDate: DateTime.parse(
             data['createdAt'] ?? DateTime.now().toIso8601String(),
@@ -71,25 +46,19 @@ class ProfileRepository {
         throw Exception('Failed to load profile: ${response.statusCode}');
       }
     } catch (e) {
-      // Fallback for demo / offline
-      return UserProfile(
-        userId: userId,
-        name: 'Player',
-        photoUrl: null,
-        bio: 'Could not load profile.',
-        stats: const UserStats(
-          userId: '',
-          name: '',
-          gamesPlayed: 0,
-          wins: 0,
-          losses: 0,
-          rank: '?',
-          coins: 0,
-        ),
-        isOnline: false,
-        isFriend: false,
-        joinedDate: DateTime.now(),
-      );
+      if (isOwnProfile && currentUser != null && _handler.lastStats != null) {
+        return UserProfile(
+          userId: currentUser.uid,
+          name: currentUser.displayName ?? 'Player',
+          photoUrl: currentUser.photoURL,
+          bio: null,
+          stats: _handler.lastStats!,
+          isOnline: true,
+          isFriend: false,
+          joinedDate: currentUser.metadata.creationTime ?? DateTime.now(),
+        );
+      }
+      rethrow;
     }
   }
 
