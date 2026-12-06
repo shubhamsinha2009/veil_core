@@ -46,8 +46,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeNewGameConfirmed>(_onNewGameConfirmed);
     on<HomeCreateRoomClicked>(_onCreateRoomClicked);
     on<HomeJoinRoomClicked>(_onJoinRoomClicked);
-    on<HomeBotMatchClicked>(_onBotMatchClicked);
-    on<HomeFriendsMatchClicked>(_onFriendsMatchClicked);
     on<HomeDailyChallengeClicked>(_onDailyChallengeClicked);
     on<HomeBottomNavTapped>(_onBottomNavTapped);
     on<HomeRefillCoinsClicked>(_onRefillCoinsClicked);
@@ -188,51 +186,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
   }
 
-  Future<void> _onBotMatchClicked(
-    HomeBotMatchClicked event,
-    Emitter<HomeState> emit,
-  ) async {
-    if (FeatureFlags.enableBotPlayers) {
-      _emitEffect(emit, HomeNavigateTo('/bot_settings'));
-    } else {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Bot Match',
-          description:
-              'Practice your bluffing skills against intelligent AI opponents.',
-          icon: Icons.smart_toy_outlined,
-        ),
-      );
-    }
-  }
-
-  Future<void> _onFriendsMatchClicked(
-    HomeFriendsMatchClicked event,
-    Emitter<HomeState> emit,
-  ) async {
-    if (FeatureFlags.enableFriendsMatch) {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Online Friends Match',
-          description: 'Play with your friends online anywhere in the world.',
-          icon: Icons.public,
-        ),
-      );
-    } else {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Friends Match',
-          description:
-              'Play with friends locally or online. Challenge them to a battle of wit!',
-          icon: Icons.people_outline,
-        ),
-      );
-    }
-  }
-
   Future<void> _onDailyChallengeClicked(
     HomeDailyChallengeClicked event,
     Emitter<HomeState> emit,
@@ -277,17 +230,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           description:
               'See where you stand against the best players world-wide.',
           icon: Icons.emoji_events_outlined,
-        ),
-      );
-      return;
-    }
-    if (event.index == 3 && !FeatureFlags.enableEliteDecks) {
-      _emitEffect(
-        emit,
-        HomeShowComingSoonDialog(
-          featureName: 'Elite Deck Collection',
-          description: 'Explore and collect unique decks and cards.',
-          icon: Icons.shopping_bag_outlined,
         ),
       );
       return;

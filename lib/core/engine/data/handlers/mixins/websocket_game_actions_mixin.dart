@@ -16,20 +16,6 @@ mixin WebSocketGameActionsMixin on WebSocketHandlerBase {
     sendMessage({'type': 'START_GAME'});
   }
 
-  /// Start a server-backed bot match
-  Future<void> startBotMatch({
-    int playerCount = 5,
-    int thinkingTimeS = 10,
-  }) async {
-    sendMessage({
-      'type': 'START_BOT_MATCH',
-      'data': {
-        'playerCount': playerCount,
-        'thinkingTimeS': thinkingTimeS,
-      },
-    });
-  }
-
   /// Play selected cards with a declared rank
   void playCards(List<String> unitIds, UnitRank declaredRank) {
     sendMessage({

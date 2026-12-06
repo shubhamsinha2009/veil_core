@@ -235,7 +235,6 @@ void main() {
           ),
         ).called(1);
 
-        expect(find.text('CHALLENGE'), findsOneWidget);
         expect(find.text('REMOVE FRIEND'), findsOneWidget);
 
         await tester.tap(find.text('REMOVE FRIEND'));

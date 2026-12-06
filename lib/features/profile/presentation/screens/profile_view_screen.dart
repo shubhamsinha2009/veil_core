@@ -322,31 +322,6 @@ class ProfileViewScreen extends StatelessWidget {
             else ...[
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: profile.isOnline
-                      ? () {
-                          context.read<AppNotificationBloc>().add(
-                            const ShowInfoNotification(
-                              'Challenge feature coming soon!',
-                            ),
-                          );
-                        }
-                      : null,
-                  icon: const Icon(Icons.sports_esports),
-                  label: const Text('CHALLENGE'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: palette.primary,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () {
                     context.read<ProfileBloc>().add(

@@ -93,17 +93,9 @@ void main() {
     );
 
     testWidgets(
-      'launches Terms of Service URL, shows version info, and navigates to /sound_test and /admin when admin',
+      'launches Terms of Service URL, shows version info, and navigates to /sound_test',
       (tester) async {
         UiTestHarness.setTestScreenSize(tester);
-        AppConfig.instance.isAdmin = true;
-        AppConfig.instance.enableAdminDashboard = true;
-        final mockPlatformUser = UiTestHarness.createMockUserPlatform(
-          uid: 'admin-1',
-          displayName: 'Admin User',
-          email: 'admin@example.com',
-        );
-        UiTestHarness.setMockFirebaseUser(mockPlatformUser);
 
         await tester.pumpWidget(
           UiTestHarness.wrapWithApp(child: const SettingsScreen()),
@@ -117,6 +109,8 @@ void main() {
           250,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(tosFinder);
+        await tester.pumpAndSettle();
         await tester.tap(tosFinder);
         await tester.pump();
         expect(
@@ -131,38 +125,15 @@ void main() {
           250,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(serverUrlFinder);
+        await tester.pumpAndSettle();
         expect(find.text('Version 2.4.1 • Build 890'), findsOneWidget);
-        expect(find.text('ADMIN PANEL'), findsOneWidget);
+        expect(find.text('ADMIN PANEL'), findsNothing);
         expect(find.text('SOUND TEST'), findsOneWidget);
 
         await tester.tap(find.text('SOUND TEST'));
         await tester.pumpAndSettle();
         expect(find.text('ROUTE:/sound_test'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'ADMIN PANEL button navigates to /admin when admin',
-      (tester) async {
-        UiTestHarness.setTestScreenSize(tester);
-        AppConfig.instance.isAdmin = true;
-        AppConfig.instance.enableAdminDashboard = true;
-
-        await tester.pumpWidget(
-          UiTestHarness.wrapWithApp(child: const SettingsScreen()),
-        );
-        await tester.pumpAndSettle();
-
-        final adminBtn = find.text('ADMIN PANEL');
-        await tester.scrollUntilVisible(
-          adminBtn,
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(adminBtn);
-        await tester.pumpAndSettle();
-
-        expect(find.text('ROUTE:/admin'), findsOneWidget);
       },
     );
 
@@ -186,6 +157,8 @@ void main() {
           250,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(signOutTile);
+        await tester.pumpAndSettle();
         await tester.tap(signOutTile);
         await tester.pumpAndSettle();
 

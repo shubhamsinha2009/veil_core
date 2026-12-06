@@ -94,10 +94,6 @@ void main() {
         await tester.tap(find.text('CREATE\nROOM'));
         await tester.tap(find.text('JOIN\nROOM'));
 
-        await tester.ensureVisible(find.text('BOT\nMATCH'));
-        await tester.tap(find.text('FRIENDS\nMATCH'));
-        await tester.tap(find.text('BOT\nMATCH'));
-
         await tester.ensureVisible(find.text('Daily Challenge'));
         await tester.tap(find.text('Daily Challenge'));
         await tester.pump();
@@ -113,12 +109,6 @@ void main() {
         ).called(1);
         verify(
           () => homeBloc.add(any(that: isA<HomeJoinRoomClicked>())),
-        ).called(1);
-        verify(
-          () => homeBloc.add(any(that: isA<HomeFriendsMatchClicked>())),
-        ).called(1);
-        verify(
-          () => homeBloc.add(any(that: isA<HomeBotMatchClicked>())),
         ).called(1);
         verify(
           () => homeBloc.add(any(that: isA<HomeDailyChallengeClicked>())),

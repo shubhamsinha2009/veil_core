@@ -33,10 +33,6 @@ class HomeBottomNavBar extends StatelessWidget {
           icon: Icon(Icons.emoji_events_outlined),
           label: '',
         ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.shopping_bag_outlined),
-          label: '',
-        ),
         BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: ''),
       ],
     );

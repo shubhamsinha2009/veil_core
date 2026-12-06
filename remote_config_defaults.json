@@ -7,20 +7,6 @@
             "description": "Enable Daily Challenges button",
             "valueType": "BOOLEAN"
         },
-        "enable_tournaments": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Tournaments mode",
-            "valueType": "BOOLEAN"
-        },
-        "enable_admin_dashboard": {
-            "defaultValue": {
-                "value": "true"
-            },
-            "description": "Show Admin Dashboard for admins",
-            "valueType": "BOOLEAN"
-        },
         "enable_private_rooms": {
             "defaultValue": {
                 "value": "false"
@@ -28,32 +14,11 @@
             "description": "Enable Create/Join Room buttons",
             "valueType": "BOOLEAN"
         },
-        "enable_friends_match": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Online Friends Match",
-            "valueType": "BOOLEAN"
-        },
-        "enable_friends_match_offline": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Offline Hotspot Mode",
-            "valueType": "BOOLEAN"
-        },
         "enable_voice_chat": {
             "defaultValue": {
                 "value": "false"
             },
             "description": "Enable Voice Chat features",
-            "valueType": "BOOLEAN"
-        },
-        "enable_bot_players": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Bot/AI styling settings",
             "valueType": "BOOLEAN"
         },
         "enable_inner_circle": {
@@ -68,13 +33,6 @@
                 "value": "false"
             },
             "description": "Enable Global Rankings/Leaderboard",
-            "valueType": "BOOLEAN"
-        },
-        "enable_elite_decks": {
-            "defaultValue": {
-                "value": "false"
-            },
-            "description": "Enable Elite Deck Collection screen",
             "valueType": "BOOLEAN"
         },
         "default_thinking_time_s": {
@@ -118,13 +76,6 @@
             },
             "description": "Rate limiting for actions",
             "valueType": "NUMBER"
-        },
-        "admin_uids": {
-            "defaultValue": {
-                "value": ""
-            },
-            "description": "Comma-separated UIDs for admin access",
-            "valueType": "STRING"
         }
     }
 }

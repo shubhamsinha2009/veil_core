@@ -20,7 +20,6 @@ import '../widgets/settings_audio_section.dart';
 import '../widgets/settings_gameplay_section.dart';
 import '../widgets/settings_appearance_section.dart';
 import '../widgets/settings_account_section.dart';
-import '../widgets/settings_performance_section.dart';
 import '../widgets/settings_legal_section.dart';
 import '../widgets/settings_support_section.dart';
 
@@ -45,14 +44,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Gameplay
   bool _shuffleAnimation = true;
   bool _haptics = true;
-  bool _notifications = true;
-  bool _showAvatars = true;
   bool _confirmBluff = true;
   bool _autoSort = true;
-
-  // Performance
-  String _graphics = 'Medium';
-  bool _dataSaver = false;
 
   // Version Info
   String _version = '1.0.0';
@@ -92,12 +85,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _sfx = storage.getBool('pref_sfx') ?? true;
       _shuffleAnimation = storage.getBool('pref_shuffle_animation') ?? true;
       _haptics = storage.getBool('pref_haptics') ?? true;
-      _notifications = storage.getBool('pref_notifications') ?? true;
-      _showAvatars = storage.getBool('pref_show_avatars') ?? true;
       _confirmBluff = storage.getBool('pref_confirm_bluff') ?? true;
       _autoSort = storage.getBool('pref_auto_sort') ?? true;
-      _graphics = storage.getString('pref_graphics') ?? 'Medium';
-      _dataSaver = storage.getBool('pref_data_saver') ?? false;
       _sfxVariant = storage.getInt('pref_sfx_variant') ?? 1;
     });
 
@@ -229,8 +218,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   haptics: _haptics,
                   confirmBluff: _confirmBluff,
                   autoSort: _autoSort,
-                  notifications: _notifications,
-                  showAvatars: _showAvatars,
                   onShuffleAnimationChanged: (v) => setState(() {
                     _shuffleAnimation = v;
                     _updateSetting('pref_shuffle_animation', v);
@@ -246,14 +233,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onAutoSortChanged: (v) => setState(() {
                     _autoSort = v;
                     _updateSetting('pref_auto_sort', v);
-                  }),
-                  onNotificationsChanged: (v) => setState(() {
-                    _notifications = v;
-                    _updateSetting('pref_notifications', v);
-                  }),
-                  onShowAvatarsChanged: (v) => setState(() {
-                    _showAvatars = v;
-                    _updateSetting('pref_show_avatars', v);
                   }),
                 ),
 
@@ -280,29 +259,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
-                if (AppConfig.instance.enableDebugMode) ...[
-                  const SizedBox(height: AppDimens.paddingXL),
-                  SettingsSectionHeader(
-                    title: 'PERFORMANCE',
-                    palette: palette,
-                  ),
-                  SettingsPerformanceSection(
-                    palette: palette,
-                    graphicsQuality: _graphics,
-                    dataSaver: _dataSaver,
-                    onGraphicsChanged: (v) => setState(() {
-                      if (v != null) {
-                        _graphics = v;
-                        _updateSetting('pref_graphics', v);
-                      }
-                    }),
-                    onDataSaverChanged: (v) => setState(() {
-                      _dataSaver = v;
-                      _updateSetting('pref_data_saver', v);
-                    }),
-                  ),
-                ],
-
                 const SizedBox(height: AppDimens.paddingXL),
                 SettingsSectionHeader(
                   title: 'PRIVACY & LEGAL',
@@ -325,7 +281,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   version: _version,
                   buildNumber: _buildNumber,
-                  onOpenAdmin: () => Navigator.pushNamed(context, '/admin'),
                   onOpenSoundTest: () =>
                       Navigator.pushNamed(context, '/sound_test'),
                 ),

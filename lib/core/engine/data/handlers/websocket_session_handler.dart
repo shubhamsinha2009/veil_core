@@ -449,16 +449,6 @@ class WebSocketSessionHandler extends GameSessionHandler
     startHeartbeat();
     processMessageQueue();
 
-    final isAdmin = authData['isAdmin'] as bool? ?? false;
-    final playerId = (authData['playerId'] ?? authData['userId']) as String?;
-    if (playerId != null && playerId.isNotEmpty) {
-      try {
-        AppConfig.instance.setAdminStatus(isAdmin, playerId);
-      } catch (_) {
-        // AppConfig may not be initialized in isolated unit tests
-      }
-    }
-
     if (_fcmToken != null) {
       sendMessage({
         'type': 'UPDATE_FCM',
@@ -514,24 +504,6 @@ class WebSocketSessionHandler extends GameSessionHandler
   Future<void> startGame({int playerCount = 5, int thinkingTimeS = 10}) async {
     AppLogger.info('Game: Requesting START_GAME');
     sendMessage({'type': 'START_GAME'});
-  }
-
-  @override
-  Future<void> startBotMatch({
-    int playerCount = 5,
-    int thinkingTimeS = 10,
-  }) async {
-    AppLogger.info(
-      'Game: Requesting START_BOT_MATCH',
-      data: {'playerCount': playerCount, 'thinkingTimeS': thinkingTimeS},
-    );
-    sendMessage({
-      'type': 'START_BOT_MATCH',
-      'data': {
-        'playerCount': playerCount,
-        'thinkingTimeS': thinkingTimeS,
-      },
-    });
   }
 
   @override

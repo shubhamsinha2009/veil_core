@@ -12,7 +12,6 @@ import 'core/theme/bloc/theme_state.dart';
 import 'core/theme/bloc/theme_event.dart';
 
 import 'features/auth/auth.dart';
-import 'features/profile/profile.dart';
 import 'features/challenges/presentation/bloc/challenges_bloc.dart';
 import 'core/di/service_locator.dart' as di;
 import 'core/navigation/app_router.dart';
@@ -299,9 +298,6 @@ class BluffApp extends StatelessWidget {
             di.sl.initializeSystemStatus(authBloc);
             return authBloc;
           },
-        ),
-        BlocProvider(
-          create: (context) => ProfileBloc(repository: di.sl.profileRepository),
         ),
         BlocProvider(
           create: (context) =>

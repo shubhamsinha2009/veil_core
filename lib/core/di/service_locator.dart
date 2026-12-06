@@ -13,7 +13,6 @@ import '../notifications/bloc/app_notification_bloc.dart';
 import '../../features/auth/auth.dart';
 import '../../features/profile/profile.dart';
 import '../../features/challenges/data/challenges_repository.dart';
-import '../../features/admin/data/admin_repository.dart';
 import '../../features/session/session.dart';
 import '../services/notification_service.dart';
 
@@ -30,7 +29,6 @@ class ServiceLocator {
   late final SessionRepository sessionRepository;
   late final ProfileRepository profileRepository;
   late final ChallengesRepository challengesRepository;
-  late final AdminRepository adminRepository;
   late final GameSessionHandler gameSessionHandler;
   late final VoiceSessionHandler? voiceSessionHandler; // Nullable when disabled
   late final GreetingService greetingService;
@@ -64,7 +62,6 @@ class ServiceLocator {
     sessionRepository = WebSocketSessionRepository(_webSocketHandler!);
     profileRepository = ProfileRepository(_webSocketHandler!);
     challengesRepository = ChallengesRepository(_webSocketHandler!);
-    adminRepository = AdminRepository();
 
     // All matches (online, friends, and bot) run on the authoritative server engine
     gameSessionHandler = _webSocketHandler!;
