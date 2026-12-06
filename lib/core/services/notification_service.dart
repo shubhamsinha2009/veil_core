@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:veil_core/core/utils/app_logger.dart';
 import 'package:veil_core/core/di/service_locator.dart';
@@ -9,8 +10,9 @@ import '../navigation/app_router.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // If you're going to use other Firebase services in the background, such as Firestore,
-  // make sure you call `await Firebase.initializeApp()` here.
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp();
+  }
   AppLogger.info("Handling a background message: ${message.messageId}");
 }
 
@@ -83,13 +85,18 @@ class NotificationService {
       _handleMessageInteraction(initialMessage);
     }
 
-    // 6. Get Token
+    // 6. Get Token & listen for token rotations
     // ignore: deprecated_member_use
     final token = await _fcm.getToken();
     AppLogger.info("FCM Token: $token");
     if (token != null) {
       sl.webSocketSessionHandler.setFcmToken(token);
     }
+
+    _fcm.onTokenRefresh.listen((newToken) {
+      AppLogger.info("FCM Token refreshed");
+      sl.webSocketSessionHandler.setFcmToken(newToken);
+    });
   }
 
   Future<void> _handleMessageInteraction(RemoteMessage message) async {

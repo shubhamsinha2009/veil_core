@@ -55,8 +55,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _dataSaver = false;
 
   // Version Info
-  String _version = '2.4.1'; // Fallback
-  String _buildNumber = '890'; // Fallback
+  String _version = '1.0.0';
+  String _buildNumber = '1';
 
   Timer? _volumePreviewTimer;
 
@@ -72,8 +72,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
         setState(() {
-          _version = info.version.isNotEmpty ? info.version : '2.4.1';
-          _buildNumber = info.buildNumber.isNotEmpty ? info.buildNumber : '890';
+          if (info.version.isNotEmpty) _version = info.version;
+          if (info.buildNumber.isNotEmpty) _buildNumber = info.buildNumber;
         });
       }
     } catch (e) {
@@ -277,23 +277,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onDeleteAccount: _showDeleteAccountConfirm,
                 ),
 
-                const SizedBox(height: AppDimens.paddingXL),
-                SettingsSectionHeader(title: 'PERFORMANCE', palette: palette),
-                SettingsPerformanceSection(
-                  palette: palette,
-                  graphicsQuality: _graphics,
-                  dataSaver: _dataSaver,
-                  onGraphicsChanged: (v) => setState(() {
-                    if (v != null) {
-                      _graphics = v;
-                      _updateSetting('pref_graphics', v);
-                    }
-                  }),
-                  onDataSaverChanged: (v) => setState(() {
-                    _dataSaver = v;
-                    _updateSetting('pref_data_saver', v);
-                  }),
-                ),
+                if (AppConfig.instance.enableDebugMode) ...[
+                  const SizedBox(height: AppDimens.paddingXL),
+                  SettingsSectionHeader(
+                    title: 'PERFORMANCE',
+                    palette: palette,
+                  ),
+                  SettingsPerformanceSection(
+                    palette: palette,
+                    graphicsQuality: _graphics,
+                    dataSaver: _dataSaver,
+                    onGraphicsChanged: (v) => setState(() {
+                      if (v != null) {
+                        _graphics = v;
+                        _updateSetting('pref_graphics', v);
+                      }
+                    }),
+                    onDataSaverChanged: (v) => setState(() {
+                      _dataSaver = v;
+                      _updateSetting('pref_data_saver', v);
+                    }),
+                  ),
+                ],
 
                 const SizedBox(height: AppDimens.paddingXL),
                 SettingsSectionHeader(
@@ -322,8 +327,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Navigator.pushNamed(context, '/sound_test'),
                 ),
 
-                const SizedBox(height: AppDimens.paddingXL),
-                _buildServerInfo(palette),
+                if (AppConfig.instance.enableDebugMode) ...[
+                  const SizedBox(height: AppDimens.paddingXL),
+                  _buildServerInfo(palette),
+                ],
 
                 const SizedBox(height: AppDimens.paddingXL),
                 const SizedBox(height: AppDimens.paddingXL),

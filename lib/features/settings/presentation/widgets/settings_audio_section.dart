@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/config/feature_flags.dart';
 import '../../../../core/theme/colors.dart';
 import '../../../../core/constants/dimens.dart';
 import 'settings_components.dart';
@@ -50,12 +51,13 @@ class SettingsAudioSection extends StatelessWidget {
           onChanged: onMasterChanged,
           palette: palette,
         ),
-        SettingsVolumeSlider(
-          label: 'Voice Volume',
-          value: voiceVolume,
-          onChanged: onVoiceChanged,
-          palette: palette,
-        ),
+        if (FeatureFlags.enableVoiceChat)
+          SettingsVolumeSlider(
+            label: 'Voice Volume',
+            value: voiceVolume,
+            onChanged: onVoiceChanged,
+            palette: palette,
+          ),
         SettingsVolumeSlider(
           label: 'Music Volume',
           value: musicVolume,

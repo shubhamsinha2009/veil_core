@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/colors.dart';
 import 'settings_components.dart';
 
@@ -54,39 +55,41 @@ class SettingsGameplaySection extends StatelessWidget {
           palette: palette,
           onChanged: onHapticsChanged,
         ),
-        SettingsDivider(palette: palette),
-        SettingsSwitchTile(
-          icon: Icons.warning_amber_rounded,
-          title: 'Confirm Before Bluff',
-          subtitle: 'Prevents accidental taps',
-          value: confirmBluff,
-          palette: palette,
-          onChanged: onConfirmBluffChanged,
-        ),
-        SettingsDivider(palette: palette),
-        SettingsSwitchTile(
-          icon: Icons.sort_rounded,
-          title: 'Card Auto-Sort',
-          value: autoSort,
-          palette: palette,
-          onChanged: onAutoSortChanged,
-        ),
-        SettingsDivider(palette: palette),
-        SettingsSwitchTile(
-          icon: Icons.notifications_rounded,
-          title: 'Game Notifications',
-          value: notifications,
-          palette: palette,
-          onChanged: onNotificationsChanged,
-        ),
-        SettingsDivider(palette: palette),
-        SettingsSwitchTile(
-          icon: Icons.face_rounded,
-          title: 'Show Player Avatars',
-          value: showAvatars,
-          palette: palette,
-          onChanged: onShowAvatarsChanged,
-        ),
+        if (AppConfig.instance.enableDebugMode) ...[
+          SettingsDivider(palette: palette),
+          SettingsSwitchTile(
+            icon: Icons.warning_amber_rounded,
+            title: 'Confirm Before Bluff',
+            subtitle: 'Prevents accidental taps',
+            value: confirmBluff,
+            palette: palette,
+            onChanged: onConfirmBluffChanged,
+          ),
+          SettingsDivider(palette: palette),
+          SettingsSwitchTile(
+            icon: Icons.sort_rounded,
+            title: 'Card Auto-Sort',
+            value: autoSort,
+            palette: palette,
+            onChanged: onAutoSortChanged,
+          ),
+          SettingsDivider(palette: palette),
+          SettingsSwitchTile(
+            icon: Icons.notifications_rounded,
+            title: 'Game Notifications',
+            value: notifications,
+            palette: palette,
+            onChanged: onNotificationsChanged,
+          ),
+          SettingsDivider(palette: palette),
+          SettingsSwitchTile(
+            icon: Icons.face_rounded,
+            title: 'Show Player Avatars',
+            value: showAvatars,
+            palette: palette,
+            onChanged: onShowAvatarsChanged,
+          ),
+        ],
       ],
     );
   }

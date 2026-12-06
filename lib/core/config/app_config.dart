@@ -108,9 +108,9 @@ class AppConfig {
   late bool enableDailyChallenges;
   late bool enableTournaments;
   late bool enableAdminDashboard;
-  late final bool enablePrivateRooms;
-  late final bool enableFriendsMatch;
-  late final bool enableFriendsMatchOffline;
+  late bool enablePrivateRooms;
+  late bool enableFriendsMatch;
+  late bool enableFriendsMatchOffline;
   late bool enableBotPlayers;
   late bool enableInnerCircle;
   late bool enableGlobalRankings;
@@ -142,6 +142,34 @@ class AppConfig {
     if (serverConfig['enableGameChat'] is bool &&
         !isOverridden('ENABLE_GAME_CHAT')) {
       enableGameChat = serverConfig['enableGameChat'];
+    }
+    if (serverConfig['enablePrivateRooms'] is bool &&
+        !isOverridden('ENABLE_PRIVATE_ROOMS')) {
+      enablePrivateRooms = serverConfig['enablePrivateRooms'];
+    }
+    if (serverConfig['enableFriendsMatch'] is bool &&
+        !isOverridden('ENABLE_FRIENDS_MATCH')) {
+      enableFriendsMatch = serverConfig['enableFriendsMatch'];
+    }
+    if (serverConfig['enableFriendsMatchOffline'] is bool &&
+        !isOverridden('ENABLE_FRIENDS_MATCH_OFFLINE')) {
+      enableFriendsMatchOffline = serverConfig['enableFriendsMatchOffline'];
+    }
+    if (serverConfig['enableBotPlayers'] is bool &&
+        !isOverridden('ENABLE_BOT_PLAYERS')) {
+      enableBotPlayers = serverConfig['enableBotPlayers'];
+    }
+    if (serverConfig['enableInnerCircle'] is bool &&
+        !isOverridden('ENABLE_INNER_CIRCLE')) {
+      enableInnerCircle = serverConfig['enableInnerCircle'];
+    }
+    if (serverConfig['enableGlobalRankings'] is bool &&
+        !isOverridden('ENABLE_GLOBAL_RANKINGS')) {
+      enableGlobalRankings = serverConfig['enableGlobalRankings'];
+    }
+    if (serverConfig['enableEliteDecks'] is bool &&
+        !isOverridden('ENABLE_ELITE_DECKS')) {
+      enableEliteDecks = serverConfig['enableEliteDecks'];
     }
   }
 

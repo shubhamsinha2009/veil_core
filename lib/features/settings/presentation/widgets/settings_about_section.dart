@@ -57,18 +57,19 @@ class SettingsAboutSection extends StatelessWidget {
             ),
           ),
         ],
-        TextButton.icon(
-          onPressed: onOpenSoundTest,
-          icon: Icon(Icons.music_note, size: 14, color: palette.textTertiary),
-          label: Text(
-            'SOUND TEST',
-            style: TextStyle(
-              color: palette.textTertiary,
-              fontSize: 10,
-              letterSpacing: 1,
+        if (AppConfig.instance.enableDebugMode)
+          TextButton.icon(
+            onPressed: onOpenSoundTest,
+            icon: Icon(Icons.music_note, size: 14, color: palette.textTertiary),
+            label: Text(
+              'SOUND TEST',
+              style: TextStyle(
+                color: palette.textTertiary,
+                fontSize: 10,
+                letterSpacing: 1,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
