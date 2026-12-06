@@ -164,6 +164,11 @@ void main() {
     testWidgets('renders win mode with positive coins and button callbacks', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(1080, 1920);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       bool playAgainTapped = false;
       bool homeTapped = false;
 
@@ -192,12 +197,16 @@ void main() {
       expect(find.text('+300'), findsOneWidget);
       expect(find.text('2m 15s'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('PLAY AGAIN'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('PLAY AGAIN'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(playAgainTapped, isTrue);
 
+      await tester.ensureVisible(find.text('HOME'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('HOME'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(homeTapped, isTrue);
     });
 
