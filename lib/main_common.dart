@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'core/utils/app_logger.dart';
@@ -26,6 +27,7 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'config/firebase_options_prod.dart' as prod;
 
 // Boot progress tracking for debugging production crashes
@@ -86,6 +88,26 @@ Future<void> mainCommon({required String env, required String appName}) async {
         }
       } catch (e) {
         throw 'Firebase Initialization Failed: $e';
+      }
+
+      // Initialize Firebase Remote Config (non-blocking on offline/timeout)
+      _bootStep = '3. Initializing Remote Config';
+      AppLogger.info('🚀 [STARTUP] $_bootStep...');
+      try {
+        final remoteConfig = FirebaseRemoteConfig.instance;
+        await remoteConfig.setConfigSettings(
+          RemoteConfigSettings(
+            fetchTimeout: const Duration(seconds: 5),
+            minimumFetchInterval: kDebugMode
+                ? const Duration(minutes: 1)
+                : const Duration(hours: 1),
+          ),
+        );
+        await remoteConfig.fetchAndActivate();
+        config.attachRemoteConfig(remoteConfig);
+        AppLogger.info('🚀 [STARTUP] 3. Remote Config activated');
+      } catch (e) {
+        AppLogger.warning('Remote Config init/fetch skipped: $e');
       }
 
       // Fully load config

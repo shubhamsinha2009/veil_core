@@ -119,7 +119,7 @@ flutter:
 # flutter_native_splash configuration
 flutter_native_splash:
   color: "#000000"
-  image: assets/splash.png
+  image: assets/splash_icon.png
   android_gravity: center
   ios_content_mode: scaleAspectFill
   fullscreen: true
