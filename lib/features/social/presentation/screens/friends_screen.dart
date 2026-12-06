@@ -227,15 +227,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 );
               }
 
-              return ListView.builder(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 24,
+              return RefreshIndicator(
+                onRefresh: () async => _handler.requestFriends(),
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 24,
+                  ),
+                  itemCount: friends.length,
+                  itemBuilder: (context, index) {
+                    return _buildFriendTile(friends[index], palette);
+                  },
                 ),
-                itemCount: friends.length,
-                itemBuilder: (context, index) {
-                  return _buildFriendTile(friends[index], palette);
-                },
               );
             },
           ),
@@ -288,13 +291,22 @@ class _FriendsScreenState extends State<FriendsScreen> {
               const SizedBox(width: 12),
               InkWell(
                 onTap: () {
-                  if (_searchController.text.isNotEmpty) {
-                    _handler.addFriend(_searchController.text);
-                    _searchController.clear();
+                  final targetId = _searchController.text.trim();
+                  if (targetId.isEmpty) return;
+                  final currentUid = FirebaseAuth.instance.currentUser?.uid;
+                  if (targetId == currentUid) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Friend request sent')),
+                      const SnackBar(
+                        content: Text('You cannot add yourself as a friend'),
+                      ),
                     );
+                    return;
                   }
+                  _handler.addFriend(targetId);
+                  _searchController.clear();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Friend request sent')),
+                  );
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -319,14 +331,21 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Widget _buildFriendTile(FriendRecord friend, AppColorPalette palette) {
-    bool isPending = friend.status == 'pending';
+    final isPending = friend.status == 'pending';
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final otherId = (currentUid != null && friend.userId != currentUid)
+        ? friend.userId
+        : friend.friendId;
+    final isIncoming =
+        friend.isIncoming ||
+        (currentUid != null && friend.userId != currentUid);
 
     return InkWell(
       onTap: () {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ProfileViewScreen(userId: friend.friendId),
+            builder: (_) => ProfileViewScreen(userId: otherId),
           ),
         );
       },
@@ -346,7 +365,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 CircleAvatar(
                   radius: 24,
                   backgroundColor: palette.primary.withValues(alpha: 0.1),
-                  child: Icon(Icons.person, color: palette.primary, size: 24),
+                  backgroundImage:
+                      friend.photoUrl != null && friend.photoUrl!.isNotEmpty
+                      ? NetworkImage(friend.photoUrl!)
+                      : null,
+                  onBackgroundImageError:
+                      friend.photoUrl != null && friend.photoUrl!.isNotEmpty
+                      ? (_, _) {}
+                      : null,
+                  child: friend.photoUrl == null || friend.photoUrl!.isEmpty
+                      ? Icon(Icons.person, color: palette.primary, size: 24)
+                      : null,
                 ),
                 if (friend.isOnline)
                   Positioned(
@@ -390,13 +419,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ],
               ),
             ),
-            if (isPending)
+            if (isPending && isIncoming) ...[
               ElevatedButton(
-                onPressed: () => _handler.acceptFriend(friend.friendId),
+                onPressed: () {
+                  _handler.acceptFriend(otherId);
+                  _handler.requestFriends();
+                },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: palette.primary,
                   foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -405,8 +437,34 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   'ACCEPT',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                 ),
-              )
-            else
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(Icons.close, color: palette.danger, size: 20),
+                tooltip: 'Decline',
+                onPressed: () {
+                  _handler.removeFriend(otherId);
+                  _handler.requestFriends();
+                },
+              ),
+            ] else if (isPending) ...[
+              Text(
+                'PENDING',
+                style: GoogleFonts.inter(
+                  color: palette.textTertiary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              IconButton(
+                icon: Icon(Icons.close, color: palette.textTertiary, size: 18),
+                tooltip: 'Cancel request',
+                onPressed: () {
+                  _handler.removeFriend(otherId);
+                  _handler.requestFriends();
+                },
+              ),
+            ] else ...[
               Text(
                 friend.isOnline ? 'ONLINE' : 'AWAY',
                 style: GoogleFonts.inter(
@@ -417,6 +475,19 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              IconButton(
+                icon: Icon(
+                  Icons.person_remove_outlined,
+                  color: palette.textTertiary,
+                  size: 18,
+                ),
+                tooltip: 'Remove friend',
+                onPressed: () {
+                  _handler.removeFriend(otherId);
+                  _handler.requestFriends();
+                },
+              ),
+            ],
           ],
         ),
       ),

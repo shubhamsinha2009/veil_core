@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import '../../../../core/data/data.dart';
 import '../../../../core/repositories/session_repository.dart';
 import '../../../../core/utils/error_messages.dart';
@@ -46,12 +49,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     });
   }
 
+  void _setCrashlyticsUserId(String uid) {
+    if (!kDebugMode && Firebase.apps.isNotEmpty) {
+      FirebaseCrashlytics.instance.setUserIdentifier(uid);
+    }
+  }
+
   Future<void> _onAuthCheckRequested(
     AuthCheckRequested event,
     Emitter<AuthState> emit,
   ) async {
     final user = _authRepository.currentUser;
     if (user != null) {
+      _setCrashlyticsUserId(user.uid);
       await _userRepository.syncUser(user);
       emit(Authenticated(user));
     } else {
@@ -68,6 +78,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await _authRepository.signInWithGoogle();
       final user = _authRepository.currentUser;
       if (user != null) {
+        _setCrashlyticsUserId(user.uid);
         await _userRepository.syncUser(user);
         emit(Authenticated(user));
       } else {
@@ -110,6 +121,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final currentUser = _authRepository.currentUser;
     if (currentUser != null) {
       // Ensure data is synced, then confirm authentication
+      _setCrashlyticsUserId(currentUser.uid);
       await _userRepository.syncUser(currentUser);
       emit(Authenticated(currentUser));
       return;
@@ -119,7 +131,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final userCredential = await _authRepository.signInSilently();
       if (userCredential?.user != null) {
-        await _userRepository.syncUser(userCredential!.user!);
+        _setCrashlyticsUserId(userCredential!.user!.uid);
+        await _userRepository.syncUser(userCredential.user!);
         emit(Authenticated(userCredential.user!));
       } else {
         emit(Unauthenticated());
@@ -134,6 +147,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     emit(AuthLoading());
+    _setCrashlyticsUserId('');
     await _sessionRepository.disconnect();
     await _authRepository.signOut();
     emit(Unauthenticated());
@@ -162,6 +176,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // 3. Delete Firebase user and revoke OAuth grant
       await _authRepository.deleteAccount();
 
+      _setCrashlyticsUserId('');
       emit(Unauthenticated());
     } catch (e) {
       emit(AuthFailure(f.UnknownFailure(ErrorMessages.getFromException(e))));

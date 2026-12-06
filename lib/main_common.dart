@@ -80,6 +80,9 @@ Future<void> mainCommon({required String env, required String appName}) async {
             '🚀 [STARTUP] 2. Firebase already initialized, skipping',
           );
         }
+        await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+          !kDebugMode,
+        );
       } on FirebaseException catch (e) {
         // Handle duplicate app error gracefully
         if (e.code == 'duplicate-app') {
