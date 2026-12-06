@@ -91,7 +91,10 @@ class _AnimatedPileViewState extends State<AnimatedPileView>
               // Round Rank Badge (Floating)
               if (widget.roundStatus.isNotEmpty &&
                   widget.roundStatus != "WAITING")
-                Positioned(top: 16, child: _buildRoundRoleBadge()),
+                Positioned(
+                  top: widget.height < 160 ? 6 : 16,
+                  child: _buildRoundRoleBadge(),
+                ),
 
               // Pile Key Reference Point for Animations
               SizedBox(key: widget.pileKey, width: 1, height: 1),
@@ -105,6 +108,9 @@ class _AnimatedPileViewState extends State<AnimatedPileView>
   Widget _buildCardStack() {
     final int visualCards = min(widget.pileCount, 12);
     final Random random = Random(42);
+    final bool isCompact = widget.height < 180;
+    final double cardWidth = isCompact ? 68 : 90;
+    final double cardHeight = isCompact ? 94 : 125;
 
     return Stack(
       alignment: Alignment.center,
@@ -112,13 +118,18 @@ class _AnimatedPileViewState extends State<AnimatedPileView>
         ...List.generate(visualCards, (index) {
           final double rotation = (random.nextDouble() - 0.5) * 0.4;
           final double offsetX = (random.nextDouble() - 0.5) * 15;
-          final double offsetY = (random.nextDouble() - 0.5) * 15;
+          final double offsetY =
+              (random.nextDouble() - 0.5) * (isCompact ? 8 : 15);
 
           return Transform.translate(
             offset: Offset(offsetX, offsetY),
             child: Transform.rotate(
               angle: rotation,
-              child: _CardBack(isTopAction: index == visualCards - 1),
+              child: _CardBack(
+                isTopAction: index == visualCards - 1,
+                width: cardWidth,
+                height: cardHeight,
+              ),
             ),
           );
         }),
@@ -222,11 +233,12 @@ class _AnimatedPileViewState extends State<AnimatedPileView>
   }
 
   Widget _buildEmptyPileIndicator() {
+    final bool isCompact = widget.height < 160;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(isCompact ? 12 : 20),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Colors.white.withValues(alpha: 0.02),
@@ -234,10 +246,10 @@ class _AnimatedPileViewState extends State<AnimatedPileView>
           child: Icon(
             Icons.layers_clear,
             color: Colors.white.withValues(alpha: 0.1),
-            size: 40,
+            size: isCompact ? 28 : 40,
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: isCompact ? 6 : 12),
         Text(
           "PILE EMPTY",
           style: TextStyle(
@@ -254,14 +266,20 @@ class _AnimatedPileViewState extends State<AnimatedPileView>
 
 class _CardBack extends StatelessWidget {
   final bool isTopAction;
+  final double width;
+  final double height;
 
-  const _CardBack({this.isTopAction = false});
+  const _CardBack({
+    this.isTopAction = false,
+    this.width = 90,
+    this.height = 125,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 90,
-      height: 125,
+      width: width,
+      height: height,
       decoration: BoxDecoration(
         color: const Color(0xFF2C2C2C),
         borderRadius: BorderRadius.circular(12),

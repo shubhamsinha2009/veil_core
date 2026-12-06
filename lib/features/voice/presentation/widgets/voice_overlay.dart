@@ -1,15 +1,101 @@
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/colors.dart';
 import '../bloc/voice_bloc.dart';
 import '../../../../core/engine/engine.dart';
+import '../../../../core/engine/data/handlers/websocket_session_handler.dart';
+import '../../../../core/di/service_locator.dart' as di;
 import '../../../../core/notifications/bloc/app_notification_bloc.dart';
 import '../../../../core/notifications/bloc/app_notification_event.dart';
 
-class VoiceOverlay extends StatelessWidget {
+class VoiceOverlay extends StatefulWidget {
   final VoiceSessionHandler sessionHandler;
 
   const VoiceOverlay({super.key, required this.sessionHandler});
+
+  @override
+  State<VoiceOverlay> createState() => _VoiceOverlayState();
+}
+
+class _VoiceOverlayState extends State<VoiceOverlay> {
+  static const String _blockedStorageKey = 'blocked_user_ids';
+  final Set<String> _mutedSpeakerIds = {};
+  final Set<String> _blockedSpeakerIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBlockedUsers();
+  }
+
+  void _loadBlockedUsers() {
+    try {
+      final raw = di.sl.storageService.getString(_blockedStorageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          _blockedSpeakerIds.addAll(decoded.whereType<String>());
+          _mutedSpeakerIds.addAll(_blockedSpeakerIds);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveBlockedUsers() async {
+    try {
+      await di.sl.storageService.setString(
+        _blockedStorageKey,
+        jsonEncode(_blockedSpeakerIds.toList()),
+      );
+    } catch (_) {}
+  }
+
+  void _notify(String message) {
+    try {
+      context.read<AppNotificationBloc>().add(ShowInfoNotification(message));
+    } catch (_) {}
+  }
+
+  void _toggleMuteSpeaker(String speakerId) {
+    setState(() {
+      if (_mutedSpeakerIds.contains(speakerId)) {
+        _mutedSpeakerIds.remove(speakerId);
+      } else {
+        _mutedSpeakerIds.add(speakerId);
+      }
+    });
+    final isMuted = _mutedSpeakerIds.contains(speakerId);
+    _notify(isMuted ? 'Speaker muted' : 'Speaker unmuted');
+  }
+
+  void _blockSpeaker(String speakerId) {
+    setState(() {
+      _blockedSpeakerIds.add(speakerId);
+      _mutedSpeakerIds.add(speakerId);
+    });
+    _saveBlockedUsers();
+
+    final handler = widget.sessionHandler;
+    if (handler is WebSocketSessionHandler) {
+      handler.sendMessage({
+        'type': 'BLOCK_USER',
+        'data': {'targetId': speakerId},
+      });
+    }
+    _notify('Speaker blocked and muted');
+  }
+
+  void _reportSpeaker(String speakerId) {
+    final handler = widget.sessionHandler;
+    if (handler is WebSocketSessionHandler) {
+      handler.sendMessage({
+        'type': 'REPORT_USER',
+        'data': {'targetId': speakerId, 'reason': 'Voice abuse'},
+      });
+    }
+    _notify('Speaker reported');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,9 +105,6 @@ class VoiceOverlay extends StatelessWidget {
           context.read<AppNotificationBloc>().add(
             ShowErrorNotification(state.failure!.message),
           );
-          // In a real app we might want a VoiceErrorCleared event,
-          // but for now, the Bloc handles it via state.copyWith(failure: null)
-          // if we add such an event.
         }
       },
       child: BlocBuilder<VoiceBloc, VoiceState>(
@@ -40,8 +123,8 @@ class VoiceOverlay extends StatelessWidget {
               if (state.currentSpeakerId != null)
                 Positioned(
                   top: 40,
-                  left: 0,
-                  right: 0,
+                  left: 16,
+                  right: 16,
                   child: Center(child: _buildSpeakerBanner(state)),
                 ),
 
@@ -123,31 +206,104 @@ class VoiceOverlay extends StatelessWidget {
     }
 
     // Someone else speaking
-    // We assume the ID is displayed elsewhere in avatar, but this is a global banner
+    final speakerId = state.currentSpeakerId!;
+    final isMuted =
+        _mutedSpeakerIds.contains(speakerId) ||
+        _blockedSpeakerIds.contains(speakerId);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.black45,
+        color: Colors.black54,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isMuted ? Colors.redAccent.withValues(alpha: 0.6) : Colors.white12,
+        ),
       ),
-      child: Text(
-        'User ${state.currentSpeakerId} Speaking... (${state.timeRemainingS}s)',
-        style: const TextStyle(color: Colors.white70),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isMuted ? Icons.volume_off : Icons.volume_up,
+            color: isMuted ? Colors.redAccent : Colors.white70,
+            size: 16,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              isMuted
+                  ? 'User $speakerId Muted (${state.timeRemainingS}s)'
+                  : 'User $speakerId Speaking... (${state.timeRemainingS}s)',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            icon: Icon(
+              isMuted ? Icons.volume_off : Icons.volume_mute,
+              color: isMuted ? Colors.redAccent : Colors.white70,
+              size: 18,
+            ),
+            tooltip: isMuted ? 'Unmute speaker' : 'Mute speaker',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => _toggleMuteSpeaker(speakerId),
+          ),
+          PopupMenuButton<String>(
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.more_vert,
+              color: Colors.white70,
+              size: 18,
+            ),
+            color: const Color(0xFF1E293B),
+            tooltip: 'Speaker moderation',
+            onSelected: (action) {
+              if (action == 'mute') {
+                _toggleMuteSpeaker(speakerId);
+              } else if (action == 'block') {
+                _blockSpeaker(speakerId);
+              } else if (action == 'report') {
+                _reportSpeaker(speakerId);
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'mute',
+                child: Text(
+                  isMuted ? 'Unmute Speaker' : 'Mute Speaker',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'report',
+                child: Text(
+                  'Report Speaker',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'block',
+                child: Text(
+                  'Block Speaker',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildActionButton(BuildContext context, VoiceState state) {
-    // 1. My Turn -> Show nothing (Mic is open) or visualizer
-    // Actually, user wants a button? "Walkie Talkie Flow: User taps Raise Hand... Mic opens automatically"
-    // So the button is for raising/lowering hand.
-
     // If I'm speaking, the button could be "Done" (Release Mic early)
     if (state.isMyTurn) {
       return FloatingActionButton.extended(
         backgroundColor: Colors.red,
         onPressed: () {
-          sessionHandler.raiseHand(); // Toggle off
+          widget.sessionHandler.raiseHand(); // Toggle off
         },
         label: const Text('DONE'),
         icon: const Icon(Icons.mic_off),
@@ -159,7 +315,7 @@ class VoiceOverlay extends StatelessWidget {
       return FloatingActionButton.extended(
         backgroundColor: Colors.orange,
         onPressed: () {
-          sessionHandler.raiseHand(); // Toggle off (Cancel)
+          widget.sessionHandler.raiseHand(); // Toggle off (Cancel)
         },
         label: Text('WAITING #${state.myQueuePosition + 1}'),
         icon: const Icon(Icons.hourglass_empty),
@@ -171,7 +327,7 @@ class VoiceOverlay extends StatelessWidget {
       backgroundColor: AppColors.surfaceLight,
       foregroundColor: AppColors.primary,
       onPressed: () {
-        sessionHandler.raiseHand();
+        widget.sessionHandler.raiseHand();
       },
       label: const Text('SPEAK'),
       icon: const Icon(Icons.back_hand),

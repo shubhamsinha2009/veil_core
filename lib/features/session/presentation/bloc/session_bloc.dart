@@ -15,7 +15,11 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
   StreamSubscription? _eventSub;
   StreamSubscription? _chatSub;
   StreamSubscription? _errorSub;
+  StreamSubscription? _statsSub;
   bool _myLastPlayWasBluff = false;
+  bool _authoritativeCountsReceived = false;
+  bool _manuallyReorderedThisHand = false;
+  int? _latestKnownCoins;
 
   SessionBloc({engine.GameSessionHandler? handler})
     : _handler = handler ?? di.sl.gameSessionHandler,
@@ -31,6 +35,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     on<HandSortRequested>(_onHandSortRequested);
     on<HandReorderRequested>(_onHandReorderRequested);
     on<HandlerSyncRequested>(_onHandlerSync);
+    on<SessionStatsUpdated>(_onStatsUpdated);
     on<SessionResetRequested>(_onResetRequested);
     on<SessionHandlerSwapped>(_onHandlerSwapped);
     on<SessionErrorOccurred>(_onErrorOccurred);
@@ -45,6 +50,10 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
 
     // Engine update handlers
     on<VisualCardIncrement>((event, emit) {
+      if (_authoritativeCountsReceived || state.engineState.myHand.isNotEmpty) {
+        return;
+      }
+
       final updatedParticipants = state.engineState.participants.map((p) {
         // Check both ID and SessionID to match either
         if (p.id == event.playerId || p.sessionId == event.playerId) {
@@ -63,52 +72,159 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     });
 
     on<EngineStateUpdated>((event, emit) {
+      var incomingState = event.state;
+
+      // Auto-sort hand when new cards arrive and user preference is enabled
+      final prevIds = state.engineState.myHand.map((u) => u.id).toSet();
+      final hasNewCards = incomingState.myHand.any(
+        (u) => !prevIds.contains(u.id),
+      );
+      if (hasNewCards) {
+        _manuallyReorderedThisHand = false;
+      }
+      if (_isAutoSortEnabled() &&
+          !_manuallyReorderedThisHand &&
+          incomingState.myHand.length > 1) {
+        final sortedHand = List<engine.Unit>.from(incomingState.myHand)
+          ..sort((a, b) {
+            final rankCmp = a.rank.index.compareTo(b.rank.index);
+            if (rankCmp != 0) return rankCmp;
+            return a.type.index.compareTo(b.type.index);
+          });
+        incomingState = incomingState.copyWith(myHand: sortedHand);
+      }
+
+      if (incomingState.currentPhase == engine.SessionPhase.lobby) {
+        _authoritativeCountsReceived = false;
+      } else if (incomingState.participants.any((p) => p.unitCount > 0) &&
+          incomingState.myHand.isNotEmpty) {
+        _authoritativeCountsReceived = true;
+      }
+
       final isNewRound = _handler.lastMove == null;
-      final hasCards = event.state.myHand.isNotEmpty;
-      final isNowMyTurn = event.state.activeParticipantId == 'me';
+      final hasCards = incomingState.myHand.isNotEmpty;
+      final isNowMyTurn = incomingState.activeParticipantId == 'me';
       final wasInRound = state.lastMove != null;
+      final phase = incomingState.currentPhase;
+      final isActivePlayPhase =
+          phase == engine.SessionPhase.thinking ||
+          phase == engine.SessionPhase.challenging;
+      final shouldClearSelection = !isNowMyTurn || !isActivePlayPhase;
 
-      // Detect round reset transition OR initial game start
+      // Detect round reset transition
       final roundJustReset = wasInRound && isNewRound;
-      // Also check if we just joined/started (activeId check handles initial state)
-      final gameJustStarted =
-          state.engineState.activeParticipantId == '' && isNowMyTurn;
 
-      // Show rank selector when: new round + my turn + have cards
-      // Trigger when round just reset OR on initial game start
+      // Show rank selector when: new round + my turn + have cards + active play phase
       final shouldShowRankSelector =
+          !shouldClearSelection &&
           isNewRound &&
-          isNowMyTurn &&
           hasCards &&
-          (roundJustReset || gameJustStarted);
+          !incomingState.isSpectator &&
+          !state.isSelectingRank &&
+          (roundJustReset || state.stagedRank == null);
+
+      // Compute server clock offset when a new turnStartTime arrives
+      int nextServerOffset = state.serverTimeOffsetSeconds;
+      if (incomingState.turnStartTime != null &&
+          incomingState.turnStartTime != state.engineState.turnStartTime) {
+        final localNowSec =
+            DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+        final turnDur =
+            (incomingState.turnTimerS != null && incomingState.turnTimerS! > 0)
+            ? incomingState.turnTimerS!
+            : 30;
+        final diff = localNowSec - incomingState.turnStartTime!;
+        nextServerOffset = (diff < -2 || diff > turnDur) ? diff : 0;
+      }
+
+      // Reset match-scoped metrics when back in lobby (singleton SessionBloc reuse)
+      final isLobby = phase == engine.SessionPhase.lobby;
+
+      // Seed gameStartTime when active match state arrives (e.g. on rejoin)
+      DateTime? nextGameStartTime = isLobby ? null : state.gameStartTime;
+      if (!isLobby &&
+          nextGameStartTime == null &&
+          phase != engine.SessionPhase.finished) {
+        nextGameStartTime = incomingState.createdAt != null
+            ? DateTime.fromMillisecondsSinceEpoch(
+                incomingState.createdAt! * 1000,
+              )
+            : DateTime.now();
+      }
+
+      // Capture pre-match coin baseline when available
+      int? nextInitialCoins = isLobby ? null : state.initialCoins;
+      if (nextInitialCoins == null &&
+          _handler is WebSocketSessionHandler &&
+          phase != engine.SessionPhase.finished) {
+        nextInitialCoins =
+            (_handler as WebSocketSessionHandler).lastStats?.coins ??
+            _latestKnownCoins;
+      }
+
+      // Freeze match duration and resolve coinsEarned when transitioning to finished
+      final justFinished =
+          phase == engine.SessionPhase.finished &&
+          state.engineState.currentPhase != engine.SessionPhase.finished;
+      Duration? nextFinalDuration = isLobby ? null : state.finalMatchDuration;
+      var nextMatchStats = state.matchStats;
+      int? nextCoinsEarned = isLobby ? null : state.coinsEarned;
+      if (justFinished) {
+        final frozenDuration = nextGameStartTime != null
+            ? DateTime.now().difference(nextGameStartTime)
+            : state.matchStats.matchDuration;
+        nextFinalDuration = frozenDuration;
+        nextMatchStats = state.matchStats.copyWith(
+          matchDuration: frozenDuration,
+        );
+        if (incomingState.isSpectator || _handler is! WebSocketSessionHandler) {
+          nextCoinsEarned = 0;
+        } else if (nextInitialCoins != null && _latestKnownCoins != null) {
+          nextCoinsEarned = _latestKnownCoins! - nextInitialCoins;
+        }
+      }
 
       AppLogger.sessionEvent(
         'EngineStateUpdated',
         data: {
-          'phase': event.state.currentPhase.name,
-          'activeId': event.state.activeParticipantId,
+          'phase': phase.name,
+          'activeId': incomingState.activeParticipantId,
           'isMyTurn': isNowMyTurn,
-          'myHandCount': event.state.myHand.length,
+          'myHandCount': incomingState.myHand.length,
           'shouldShowRankSelector': shouldShowRankSelector,
         },
       );
 
       SessionBlocState nextState = state.copyWith(
-        engineState: event.state,
+        engineState: incomingState,
         isRevealingBluff: _handler.isRevealingBluff,
         isBluffSuccessful: _handler.isBluffSuccessful, // Sync from handler
         lastMove: _handler.lastMove,
         clearLastMove: _handler.lastMove == null,
         pNames: _handler.pNames,
         gameLog: _handler.gameLog,
-        // Clear stagedRank on round reset or game start, show selector
-        clearStagedRank: shouldShowRankSelector,
-        isSelectingRank: shouldShowRankSelector ? true : state.isSelectingRank,
+        selectedUnitIds: shouldClearSelection
+            ? const []
+            : state.selectedUnitIds,
+        clearStagedRank: shouldClearSelection || shouldShowRankSelector,
+        isSelectingRank: shouldClearSelection
+            ? false
+            : (shouldShowRankSelector ? true : state.isSelectingRank),
+        gameStartTime: nextGameStartTime,
+        clearGameStartTime: isLobby,
+        finalMatchDuration: nextFinalDuration,
+        clearFinalMatchDuration: isLobby,
+        matchStats: nextMatchStats,
+        initialCoins: nextInitialCoins,
+        clearInitialCoins: isLobby && nextInitialCoins == null,
+        coinsEarned: nextCoinsEarned,
+        clearCoinsEarned: isLobby,
+        serverTimeOffsetSeconds: nextServerOffset,
       );
 
       // Check for Turn Change -> "YOUR TURN"
       final previousActiveId = state.engineState.activeParticipantId;
-      final newActiveId = event.state.activeParticipantId;
+      final newActiveId = incomingState.activeParticipantId;
 
       emit(nextState);
 
@@ -121,8 +237,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
       }
 
       // Check for Game End -> "ROUND OVER"
-      if (event.state.currentPhase == engine.SessionPhase.finished &&
-          state.engineState.currentPhase != engine.SessionPhase.finished) {
+      if (justFinished) {
         _emitEffect(
           emit,
           const SessionShowTurnPopup("ROUND OVER"),
@@ -144,8 +259,8 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
 
       switch (event.type) {
         case engine.SessionEventType.cardsPlayed:
-          // Check for successful bluff (if we played before and now someone else is playing)
-          if (_myLastPlayWasBluff) {
+          // Check for successful bluff (only when someone ELSE acts after our bluff)
+          if (_myLastPlayWasBluff && event.actorId != 'me') {
             updatedStats = updatedStats.copyWith(
               successfulBluffs: state.matchStats.successfulBluffs + 1,
             );
@@ -162,7 +277,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
         case engine.SessionEventType.passed:
         case engine.SessionEventType.pileDiscarded:
           // If the round ended (discard) or someone passed, our bluff survived
-          if (_myLastPlayWasBluff) {
+          if (_myLastPlayWasBluff && event.actorId != 'me') {
             updatedStats = updatedStats.copyWith(
               successfulBluffs: state.matchStats.successfulBluffs + 1,
             );
@@ -176,12 +291,6 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
           );
           // If we are being challenged, our bluffing outcome is decided by cardsPickedUp
           if (event.actorId != 'me') {
-            // If we acted, and someone ELSE called bluff (on us?)
-            // Actually activeEventActorId is the Challenger.
-            // If Challenger != Me, and LastMover == Me?
-            // We can just rely on the fact that if we get challenged, _myLastPlayWasBluff
-            // will be resolved in cardsPickedUp (caught) or we win (false alarm).
-            // But validly, if we get challenged, we didn't "sneak" it past.
             if (_handler.lastMove?.playerId == 'me') {
               _myLastPlayWasBluff =
                   false; // Reset pending flag, result handled in PickUp
@@ -195,9 +304,12 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
 
         case engine.SessionEventType.cardsPickedUp:
           // Resolution of a challenge
-          final winner = _handler.lastBluffWinnerId;
-          final loser = _handler.lastBluffLoserId;
           final wasBluff = _handler.isBluffSuccessful ?? false;
+          final loser = _handler.lastBluffLoserId ?? event.actorId;
+          final winner =
+              _handler.lastBluffWinnerId ??
+              (!wasBluff && _handler.lastMove?.playerId == 'me' ? 'me' : null);
+          _myLastPlayWasBluff = false;
 
           if (winner == 'me') {
             if (wasBluff) {
@@ -206,7 +318,6 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
                 bluffsCaught: state.matchStats.bluffsCaught + 1,
               );
             }
-            // If !wasBluff (False Alarm), we won as the accused (honest player). No stat increment for that.
           }
 
           if (loser == 'me') {
@@ -227,6 +338,12 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
         case engine.SessionEventType.shuffling:
           updatedStats = const MatchStats();
           _myLastPlayWasBluff = false;
+          _authoritativeCountsReceived = false;
+          _manuallyReorderedThisHand = false;
+          final wsInitialCoins = (_handler is WebSocketSessionHandler)
+              ? (_handler as WebSocketSessionHandler).lastStats?.coins ??
+                    _latestKnownCoins
+              : null;
           emit(
             state.copyWith(
               lastEvent: event.type,
@@ -240,6 +357,9 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
               clearLastMove: false,
               matchStats: updatedStats,
               gameStartTime: DateTime.now(),
+              clearFinalMatchDuration: true,
+              clearCoinsEarned: true,
+              initialCoins: state.initialCoins ?? wsInitialCoins,
             ),
           );
           return;
@@ -321,6 +441,26 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
         add(SessionErrorOccurred(failure));
       }
     });
+
+    _statsSub?.cancel();
+    _statsSub = null;
+    if (_handler is WebSocketSessionHandler) {
+      final wsHandler = _handler as WebSocketSessionHandler;
+      _latestKnownCoins = wsHandler.lastStats?.coins;
+      _statsSub = wsHandler.statsStream.listen((stats) {
+        if (!isClosed) {
+          add(SessionStatsUpdated(stats.coins));
+        }
+      });
+    }
+  }
+
+  bool _isAutoSortEnabled() {
+    try {
+      return di.sl.storageService.getBool('pref_auto_sort') ?? true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // Action Logic
@@ -328,8 +468,15 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     SessionStartRequested event,
     Emitter<SessionBlocState> emit,
   ) {
+    _authoritativeCountsReceived = false;
+    _manuallyReorderedThisHand = false;
+    _myLastPlayWasBluff = false;
+    final wsInitialCoins = (_handler is WebSocketSessionHandler)
+        ? (_handler as WebSocketSessionHandler).lastStats?.coins ??
+              _latestKnownCoins
+        : null;
     // Reset state before starting to ensure clean UI
-    emit(SessionBlocState.initial());
+    emit(SessionBlocState.initial().copyWith(initialCoins: wsInitialCoins));
 
     _handler.startGame(
       playerCount: event.playerCount,
@@ -341,6 +488,10 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     SessionResetRequested event,
     Emitter<SessionBlocState> emit,
   ) {
+    _authoritativeCountsReceived = false;
+    _manuallyReorderedThisHand = false;
+    _myLastPlayWasBluff = false;
+    _latestKnownCoins = null;
     emit(SessionBlocState.initial());
     add(const HandlerSyncRequested());
   }
@@ -383,6 +534,19 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     CardsPlayRequested event,
     Emitter<SessionBlocState> emit,
   ) {
+    if (_handler is WebSocketSessionHandler &&
+        (_handler as WebSocketSessionHandler).connectionStatus !=
+            engine.ConnectionStatus.connected) {
+      _emitEffect(
+        emit,
+        const SessionShowSnackBar(
+          'Cannot play cards while offline',
+          isError: true,
+        ),
+      );
+      return;
+    }
+
     final isRoundSet = _handler.lastMove != null;
     final rankToPlay = isRoundSet
         ? _handler.lastMove!.declaredRank
@@ -443,6 +607,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     HandSortRequested event,
     Emitter<SessionBlocState> emit,
   ) {
+    _manuallyReorderedThisHand = false;
     _handler.sortHand();
     _emitEffect(emit, const SessionTriggerHaptic(isLight: true));
   }
@@ -451,6 +616,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     HandReorderRequested event,
     Emitter<SessionBlocState> emit,
   ) {
+    _manuallyReorderedThisHand = true;
     _handler.reorderHand(event.oldIndex, event.newIndex);
     // No haptic for drag reorder usually, or very light
   }
@@ -464,6 +630,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     _eventSub?.cancel();
     _chatSub?.cancel();
     _errorSub?.cancel();
+    _statsSub?.cancel();
 
     // Only dispose if it's NOT the singleton WebSocket handler
     if (_handler is! WebSocketSessionHandler) {
@@ -472,6 +639,10 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
 
     // 2. Set new handler
     _handler = event.newHandler;
+    _authoritativeCountsReceived = false;
+    _manuallyReorderedThisHand = false;
+    _myLastPlayWasBluff = false;
+    _latestKnownCoins = null;
 
     // 3. Initialize new handler
     _initHandler();
@@ -488,14 +659,33 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     AppLogger.info(
       'HandlerSyncRequested: Syncing SessionBloc state with handler',
     );
+    var syncedState = _handler.currentState;
+    if (_isAutoSortEnabled() &&
+        !_manuallyReorderedThisHand &&
+        syncedState.myHand.length > 1) {
+      final sortedHand = List<engine.Unit>.from(syncedState.myHand)
+        ..sort((a, b) {
+          final rankCmp = a.rank.index.compareTo(b.rank.index);
+          if (rankCmp != 0) return rankCmp;
+          return a.type.index.compareTo(b.type.index);
+        });
+      syncedState = syncedState.copyWith(myHand: sortedHand);
+    }
+
+    final wsInitialCoins = (_handler is WebSocketSessionHandler)
+        ? (_handler as WebSocketSessionHandler).lastStats?.coins ??
+              _latestKnownCoins
+        : null;
+
     emit(
       state.copyWith(
-        engineState: _handler.currentState,
+        engineState: syncedState,
         pNames: _handler.pNames,
         isRevealingBluff: _handler.isRevealingBluff,
         lastMove: _handler.lastMove,
         clearLastMove: _handler.lastMove == null,
         gameLog: _handler.gameLog,
+        initialCoins: state.initialCoins ?? wsInitialCoins,
         // SYNC LAST EVENT: Crucial for replaying 'shuffling' if missed
         lastEvent: _handler.lastEventType,
         lastEventTimestamp: _handler.lastEventTimestamp,
@@ -503,6 +693,37 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
         lastEventCardCount: _handler.lastCountClaimed,
       ),
     );
+  }
+
+  void _onStatsUpdated(
+    SessionStatsUpdated event,
+    Emitter<SessionBlocState> emit,
+  ) {
+    _latestKnownCoins = event.currentCoins;
+
+    if (state.engineState.isSpectator ||
+        _handler is! WebSocketSessionHandler) {
+      if (state.engineState.currentPhase == engine.SessionPhase.finished) {
+        emit(state.copyWith(coinsEarned: 0));
+      }
+      return;
+    }
+
+    if ((state.initialCoins == null ||
+            state.engineState.currentPhase == engine.SessionPhase.lobby) &&
+        state.engineState.currentPhase != engine.SessionPhase.finished) {
+      emit(state.copyWith(initialCoins: event.currentCoins));
+      return;
+    }
+
+    if (state.engineState.currentPhase == engine.SessionPhase.finished &&
+        state.initialCoins != null) {
+      emit(
+        state.copyWith(
+          coinsEarned: event.currentCoins - state.initialCoins!,
+        ),
+      );
+    }
   }
 
   // Getters for UI convenience
@@ -514,6 +735,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     _eventSub?.cancel();
     _chatSub?.cancel();
     _errorSub?.cancel();
+    _statsSub?.cancel();
 
     // Only dispose if it's NOT the singleton WebSocket handler
     if (_handler is! WebSocketSessionHandler) {
@@ -526,6 +748,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionBlocState> {
     SessionErrorOccurred event,
     Emitter<SessionBlocState> emit,
   ) {
+    _myLastPlayWasBluff = false;
     final nextState = state.copyWith(failure: event.error);
 
     // Check for critical errors that require navigation

@@ -257,7 +257,7 @@ Win by being the first to play all your cards!
 • If bluff: Pick up pile, keep playing
 
 ⏱️ TURN TIMER (Online Only)
-• 25 seconds per turn
+• 30 seconds per turn
 • Auto-pass if time runs out
 
 💡 STRATEGY TIPS
@@ -302,7 +302,25 @@ Good luck! May your bluffs be bold! 🎴✨""",
   }
 
   Widget _buildTimer(SessionBlocState state) {
-    if (state.engineState.turnStartTime == null) {
+    final turnStartTime = state.engineState.turnStartTime;
+    final turnTimerS = state.engineState.turnTimerS;
+
+    // Bot mode (BaseAuthoritativeHandler emits remaining seconds in turnTimerS with null turnStartTime)
+    if (turnStartTime == null && turnTimerS != null) {
+      final remaining = turnTimerS.clamp(0, 99);
+      return Text(
+        "00:${remaining.toString().padLeft(2, '0')}",
+        style: TextStyle(
+          color: remaining <= 5 ? Colors.redAccent : Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 1.5,
+          fontFamily: 'Monospace',
+        ),
+      );
+    }
+
+    if (turnStartTime == null) {
       // Show phase-specific status instead of generic "WAITING..."
       String status;
       Color statusColor;
@@ -346,12 +364,17 @@ Good luck! May your bluffs be bold! 🎴✨""",
       );
     }
 
+    final totalDuration = (turnTimerS != null && turnTimerS > 0)
+        ? turnTimerS
+        : 30;
+
     return StreamBuilder<int>(
       stream: Stream.periodic(const Duration(seconds: 1), (i) => i),
       builder: (context, snapshot) {
-        final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-        final elapsed = now - state.engineState.turnStartTime!;
-        final remaining = (30 - elapsed).clamp(0, 30);
+        final localNow = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+        final adjustedNow = localNow - state.serverTimeOffsetSeconds;
+        final elapsed = adjustedNow - turnStartTime;
+        final remaining = (totalDuration - elapsed).clamp(0, totalDuration);
 
         return Text(
           "00:${remaining.toString().padLeft(2, '0')}",

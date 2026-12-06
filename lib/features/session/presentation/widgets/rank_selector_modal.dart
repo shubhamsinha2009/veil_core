@@ -14,10 +14,13 @@ class RankSelectorModal extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!state.shouldShowRankSelector) return const SizedBox.shrink();
 
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final topPadding = screenHeight < 680 ? 64.0 : 105.0;
+
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
-        padding: const EdgeInsets.only(top: 105),
+        padding: EdgeInsets.only(top: topPadding),
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.9, end: 1.0),
           duration: const Duration(milliseconds: 400),
@@ -29,6 +32,13 @@ class RankSelectorModal extends StatelessWidget {
             type: MaterialType.transparency,
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 24),
+              constraints: BoxConstraints(
+                maxWidth: 420,
+                maxHeight: (screenHeight - topPadding - 24).clamp(
+                  200.0,
+                  460.0,
+                ),
+              ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
@@ -66,56 +76,58 @@ class RankSelectorModal extends StatelessWidget {
                       color: const Color(0xFF161616).withValues(alpha: 0.95),
                       borderRadius: BorderRadius.circular(23),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Header with subtle glow
-                        ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [Color(0xFFE5A043), Color(0xFFFEEDD8)],
-                          ).createShader(bounds),
-                          child: const Text(
-                            "SELECT ROUND RANK",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 3,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Header with subtle glow
+                          ShaderMask(
+                            shaderCallback: (bounds) => const LinearGradient(
+                              colors: [Color(0xFFE5A043), Color(0xFFFEEDD8)],
+                            ).createShader(bounds),
+                            child: const Text(
+                              "SELECT ROUND RANK",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 3,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
+                          const SizedBox(height: 14),
 
-                        // Rank Grid
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          alignment: WrapAlignment.center,
-                          children: UnitRank.values.map((rank) {
-                            final isStaged = state.stagedRank == rank;
-                            return _RankButton(
-                              rank: rank,
-                              isStaged: isStaged,
-                              onTap: () {
+                          // Rank Grid
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            alignment: WrapAlignment.center,
+                            children: UnitRank.values.map((rank) {
+                              final isStaged = state.stagedRank == rank;
+                              return _RankButton(
+                                rank: rank,
+                                isStaged: isStaged,
+                                onTap: () {
+                                  context.read<SessionBloc>().add(
+                                    RankStaged(rank),
+                                  );
+                                },
+                              );
+                            }).toList(),
+                          ),
+
+                          if (state.stagedRank != null) ...[
+                            const SizedBox(height: 16),
+                            _ConfirmButton(
+                              onPressed: () {
                                 context.read<SessionBloc>().add(
-                                  RankStaged(rank),
+                                  RankSelectionToggleRequested(),
                                 );
                               },
-                            );
-                          }).toList(),
-                        ),
-
-                        if (state.stagedRank != null) ...[
-                          const SizedBox(height: 16),
-                          _ConfirmButton(
-                            onPressed: () {
-                              context.read<SessionBloc>().add(
-                                RankSelectionToggleRequested(),
-                              );
-                            },
-                          ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

@@ -31,7 +31,6 @@ class OpponentRow extends StatelessWidget {
     final uniqueOpponents = opponents
         .where((p) => !p.isMe && p.id != SessionIds.me)
         .where((p) => seenIds.add(p.id))
-        .take(4)
         .toList();
 
     AppLogger.info(
@@ -49,19 +48,38 @@ class OpponentRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: SizedBox(
-        height: 100,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: opponents.map((p) {
-            return Flexible(
-              child: ParticipantAvatar(
-                key: avatarKeys[p.id],
-                participant: p,
-                size: 60,
+        height: 104,
+        child: opponents.length > 4
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: opponents.map((p) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: SizedBox(
+                        width: 76,
+                        child: ParticipantAvatar(
+                          key: avatarKeys[p.id],
+                          participant: p,
+                          size: 56,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: opponents.map((p) {
+                  return Flexible(
+                    child: ParticipantAvatar(
+                      key: avatarKeys[p.id],
+                      participant: p,
+                      size: 60,
+                    ),
+                  );
+                }).toList(),
               ),
-            );
-          }).toList(),
-        ),
       ),
     );
   }

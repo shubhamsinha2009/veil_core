@@ -67,28 +67,35 @@ class GameWinOverlay extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
 
-                  Text(
-                    isWin ? "YOU WON!" : "GAME OVER",
-                    style: TextStyle(
-                      fontFamily:
-                          'Roboto', // Fallback, assume app has custom font
-                      color: isWin ? Colors.white : Colors.white70,
-                      fontSize: 40,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 3,
-                      shadows: isWin
-                          ? [
-                              Shadow(
-                                color: winColor.withValues(alpha: 0.6),
-                                blurRadius: 20,
-                              ),
-                            ]
-                          : [],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      isWin ? "YOU WON!" : "GAME OVER",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily:
+                            'Roboto', // Fallback, assume app has custom font
+                        color: isWin ? Colors.white : Colors.white70,
+                        fontSize: 40,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 3,
+                        shadows: isWin
+                            ? [
+                                Shadow(
+                                  color: winColor.withValues(alpha: 0.6),
+                                  blurRadius: 20,
+                                ),
+                              ]
+                            : [],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     isWin ? "DECK MASTER" : "$winnerName VICTORIOUS",
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isWin ? goldColor : Colors.white38,
                       fontSize: 16,
@@ -109,14 +116,16 @@ class GameWinOverlay extends StatelessWidget {
                       color: Colors.black87,
                       borderRadius: BorderRadius.circular(50),
                       border: Border.all(
-                        color: coinsEarned >= 0
+                        color: coinsEarned > 0
                             ? goldColor.withValues(alpha: 0.5)
-                            : lossColor.withValues(alpha: 0.5),
+                            : (coinsEarned == 0
+                                  ? Colors.white24
+                                  : lossColor.withValues(alpha: 0.5)),
                         width: 2,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: coinsEarned >= 0
+                          color: coinsEarned > 0
                               ? goldColor.withValues(alpha: 0.2)
                               : Colors.transparent,
                           blurRadius: 15,
@@ -128,17 +137,27 @@ class GameWinOverlay extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          coinsEarned >= 0
+                          coinsEarned > 0
                               ? Icons.add_circle
-                              : Icons.remove_circle,
-                          color: coinsEarned >= 0 ? goldColor : lossColor,
+                              : (coinsEarned == 0
+                                    ? Icons.toll
+                                    : Icons.remove_circle),
+                          color: coinsEarned > 0
+                              ? goldColor
+                              : (coinsEarned == 0 ? Colors.white54 : lossColor),
                           size: 28,
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          "${coinsEarned >= 0 ? '+' : ''}$coinsEarned",
+                          coinsEarned > 0
+                              ? "+$coinsEarned"
+                              : "$coinsEarned",
                           style: TextStyle(
-                            color: coinsEarned >= 0 ? goldColor : lossColor,
+                            color: coinsEarned > 0
+                                ? goldColor
+                                : (coinsEarned == 0
+                                      ? Colors.white70
+                                      : lossColor),
                             fontSize: 32,
                             fontWeight: FontWeight.w900,
                           ),
@@ -270,18 +289,18 @@ class GameWinOverlay extends StatelessWidget {
                   const SizedBox(height: 48),
 
                   // Action Buttons
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 16,
+                    runSpacing: 12,
                     children: [
-                      if (onPlayAgain != null) ...[
+                      if (onPlayAgain != null)
                         _ActionButton(
                           label: "PLAY AGAIN",
                           color: const Color(0xFF43A047), // Distinctive green
                           icon: Icons.replay,
                           onPressed: onPlayAgain!,
                         ),
-                        const SizedBox(width: 16),
-                      ],
                       _ActionButton(
                         label: "HOME",
                         color: goldColor,
@@ -437,6 +456,7 @@ class _ActionButton extends StatelessWidget {
           shadowColor: isPrimary ? color.withValues(alpha: 0.4) : null,
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 20),
             const SizedBox(width: 8),
