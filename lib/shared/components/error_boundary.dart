@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veil_core/shared/components/app_error_widget.dart';
 
@@ -24,17 +25,16 @@ class _ErrorBoundaryState extends State<ErrorBoundary> {
   @override
   Widget build(BuildContext context) {
     if (_errorDetails != null) {
-      return Scaffold(
-        body: AppErrorWidget(
-          message:
-              'A UI error occurred in this section: ${_errorDetails!.exception}',
-          onRetry: () {
-            setState(() {
-              _errorDetails = null;
-            });
-            widget.onRetry?.call();
-          },
-        ),
+      return AppErrorWidget(
+        message: kDebugMode
+            ? 'A UI error occurred: ${_errorDetails!.exception}'
+            : 'Something went wrong in this section. Please try again.',
+        onRetry: () {
+          setState(() {
+            _errorDetails = null;
+          });
+          widget.onRetry?.call();
+        },
       );
     }
 
@@ -44,14 +44,12 @@ class _ErrorBoundaryState extends State<ErrorBoundary> {
   }
 
   Widget _errorBuilder(FlutterErrorDetails details) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        setState(() {
-          _errorDetails = details;
-        });
-      }
-    });
-    return const SizedBox.shrink();
+    return AppErrorWidget(
+      message: kDebugMode
+          ? 'Widget error: ${details.exception}'
+          : 'Unable to display this section right now.',
+      onRetry: widget.onRetry,
+    );
   }
 }
 

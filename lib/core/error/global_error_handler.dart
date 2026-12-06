@@ -71,8 +71,16 @@ class GlobalErrorHandler {
             FlutterError.dumpErrorToConsole(details);
           } else {
             // Forward to zone handler
-            Zone.current.handleUncaughtError(details.exception, details.stack!);
+            Zone.current.handleUncaughtError(
+              details.exception,
+              details.stack ?? StackTrace.current,
+            );
           }
+        };
+
+        PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+          handle(error, stack);
+          return true;
         };
 
         await appRunner();
