@@ -9,38 +9,73 @@ class ChallengesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        slivers: [
-          _SliverAppBar(),
-          const SliverPadding(padding: EdgeInsets.only(top: 20)),
-          BlocBuilder<ChallengesBloc, ChallengesState>(
-            builder: (context, state) {
-              if (state is ChallengesLoading) {
-                return const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (state is ChallengesLoaded) {
-                return SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) =>
-                        _ChallengeCard(challenge: state.challenges[index]),
-                    childCount: state.challenges.length,
-                  ),
-                );
-              }
-              if (state is ChallengesError) {
-                return SliverFillRemaining(
-                  child: Center(child: Text(state.message)),
-                );
-              }
-              return const SliverFillRemaining(child: SizedBox.shrink());
-            },
-          ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
-        ],
+    return BlocListener<ChallengesBloc, ChallengesState>(
+      listener: (context, state) {
+        if (state is ChallengesLoaded && state.feedback != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.feedback!),
+              backgroundColor: state.isFeedbackError
+                  ? Colors.redAccent
+                  : AppColors.success,
+            ),
+          );
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: CustomScrollView(
+          slivers: [
+            _SliverAppBar(),
+            const SliverPadding(padding: EdgeInsets.only(top: 20)),
+            BlocBuilder<ChallengesBloc, ChallengesState>(
+              builder: (context, state) {
+                if (state is ChallengesLoading) {
+                  return const SliverFillRemaining(
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (state is ChallengesLoaded) {
+                  return SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) =>
+                          _ChallengeCard(challenge: state.challenges[index]),
+                      childCount: state.challenges.length,
+                    ),
+                  );
+                }
+                if (state is ChallengesError) {
+                  return SliverFillRemaining(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              state.message,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                            const SizedBox(height: 16),
+                            OutlinedButton(
+                              onPressed: () => context
+                                  .read<ChallengesBloc>()
+                                  .add(LoadChallenges()),
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                return const SliverFillRemaining(child: SizedBox.shrink());
+              },
+            ),
+            const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
+          ],
+        ),
       ),
     );
   }

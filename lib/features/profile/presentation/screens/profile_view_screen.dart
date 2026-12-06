@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../bloc/profile_bloc.dart';
 import '../bloc/profile_event.dart';
@@ -20,6 +21,8 @@ class ProfileViewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isOwnProfile = FirebaseAuth.instance.currentUser?.uid == userId;
+
     return BlocProvider(
       create: (context) =>
           ProfileBloc(repository: di.sl.profileRepository)
@@ -37,6 +40,16 @@ class ProfileViewScreen extends StatelessWidget {
                 icon: Icon(Icons.arrow_back, color: palette.textSecondary),
                 onPressed: () => Navigator.pop(context),
               ),
+              actions: [
+                if (isOwnProfile)
+                  Builder(
+                    builder: (innerCtx) => IconButton(
+                      icon: Icon(Icons.edit, color: palette.primary),
+                      tooltip: 'Edit Display Name',
+                      onPressed: () => _showRenameDialog(innerCtx),
+                    ),
+                  ),
+              ],
             ),
             body: BlocBuilder<ProfileBloc, ProfileState>(
               builder: (context, state) {
@@ -68,6 +81,50 @@ class ProfileViewScreen extends StatelessWidget {
         },
       ),
     );
+  }
+
+  Future<void> _showRenameDialog(BuildContext context) async {
+    final controller = TextEditingController(
+      text: FirebaseAuth.instance.currentUser?.displayName ?? '',
+    );
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Edit Display Name'),
+        content: TextField(
+          controller: controller,
+          maxLength: 24,
+          decoration: const InputDecoration(hintText: 'Enter display name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              final trimmed = controller.text.trim();
+              if (trimmed.isNotEmpty) {
+                Navigator.pop(dialogCtx, trimmed);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newName == null || !context.mounted) return;
+    try {
+      await FirebaseAuth.instance.currentUser?.updateDisplayName(newName);
+      di.sl.webSocketSessionHandler.sendMessage({
+        'type': 'UPDATE_NAME',
+        'data': {'name': newName},
+      });
+      if (context.mounted) {
+        context.read<ProfileBloc>().add(ProfileViewRequested(userId));
+      }
+    } catch (_) {}
   }
 
   Widget _buildProfileContent(

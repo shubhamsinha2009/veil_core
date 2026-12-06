@@ -8,6 +8,7 @@ import '../../../auth/domain/models/user_stats.dart';
 import '../../../../core/models/system_status.dart';
 import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
+import '../../../profile/presentation/screens/profile_view_screen.dart';
 import 'system_status_capsule.dart';
 
 class HomeTopBar extends StatelessWidget {
@@ -88,22 +89,35 @@ class HomeTopBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 16),
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: palette.primary.withValues(alpha: 0.1),
-                backgroundImage: photoUrl.isNotEmpty
-                    ? NetworkImage(photoUrl)
-                    : null,
-                onBackgroundImageError: (exception, stackTrace) {
-                  // Silently handle the error
-                  AppLogger.warning(
-                    'Failed to load profile image',
-                    exception: exception,
-                  );
-                },
-                child: photoUrl.isEmpty
-                    ? Icon(Icons.person, size: 20, color: palette.primary)
-                    : null,
+              GestureDetector(
+                onTap: user == null
+                    ? null
+                    : () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                ProfileViewScreen(userId: user!.uid),
+                          ),
+                        );
+                      },
+                child: CircleAvatar(
+                  radius: 30,
+                  backgroundColor: palette.primary.withValues(alpha: 0.1),
+                  backgroundImage: photoUrl.isNotEmpty
+                      ? NetworkImage(photoUrl)
+                      : null,
+                  onBackgroundImageError: (exception, stackTrace) {
+                    // Silently handle the error
+                    AppLogger.warning(
+                      'Failed to load profile image',
+                      exception: exception,
+                    );
+                  },
+                  child: photoUrl.isEmpty
+                      ? Icon(Icons.person, size: 20, color: palette.primary)
+                      : null,
+                ),
               ),
             ],
           ),
