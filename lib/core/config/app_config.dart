@@ -215,14 +215,14 @@ class AppConfig {
           _safeGetEnv('SERVER_URL') ??
           const String.fromEnvironment(
             'SERVER_URL',
-            defaultValue: 'ws://72.62.197.76:8080/ws',
+            defaultValue: 'ws://localhost:8080/ws',
           );
       var defaultApiUrl =
           _customApiUrl ??
           _safeGetEnv('API_URL') ??
           const String.fromEnvironment(
             'API_URL',
-            defaultValue: 'http://72.62.197.76:8080/api',
+            defaultValue: 'http://localhost:8080/api',
           );
 
       // Handle Android Emulator localhost (10.0.2.2)
@@ -367,7 +367,7 @@ class AppConfig {
     enableAdminDashboard = _getBoolConfig(
       'enable_admin_dashboard',
       'ENABLE_ADMIN_DASHBOARD',
-      true,
+      false,
     );
     enablePrivateRooms = _getBoolConfig(
       'enable_private_rooms',
