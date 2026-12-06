@@ -241,6 +241,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   player.photoUrl != null && player.photoUrl!.isNotEmpty
                   ? NetworkImage(player.photoUrl!)
                   : null,
+              onBackgroundImageError:
+                  player.photoUrl != null && player.photoUrl!.isNotEmpty
+                  ? (_, _) {}
+                  : null,
               child: player.photoUrl == null || player.photoUrl!.isEmpty
                   ? Icon(Icons.person, color: palette.primary, size: 20)
                   : null,

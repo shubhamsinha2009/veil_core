@@ -18,8 +18,17 @@ class ProfileRepository {
     final isOwnProfile = currentUser?.uid == userId;
 
     try {
+      final token = await currentUser?.getIdToken();
       final url = Uri.parse('${AppConfig.instance.apiBaseUrl}/users/$userId');
-      final response = await http.get(url).timeout(const Duration(seconds: 6));
+      final response = await http
+          .get(
+            url,
+            headers: {
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 6));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

@@ -118,7 +118,7 @@ class ProfileViewScreen extends StatelessWidget {
     try {
       await FirebaseAuth.instance.currentUser?.updateDisplayName(newName);
       di.sl.webSocketSessionHandler.sendMessage({
-        'type': 'UPDATE_PROFILE',
+        'type': 'UPDATE_NAME',
         'data': {'name': newName},
       });
       if (context.mounted) {
