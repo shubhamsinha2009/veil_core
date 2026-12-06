@@ -92,13 +92,17 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
   VoiceBloc({required this.myUserId, required this.handler})
     : super(const VoiceState()) {
     // Usage: Register callback used by Handler to push updates to Bloc
-    handler.setVoiceCallback((data) => add(VoiceStateUpdated(data)));
+    handler.setVoiceCallback((data) {
+      if (!isClosed) add(VoiceStateUpdated(data));
+    });
 
     // Initialize Manager
     final audioManager = VoiceAudioManager();
     audioManager.initialize(
       handler,
-      onError: (msg, err) => add(VoiceErrorOccurred(UnknownFailure(msg, err))),
+      onError: (msg, err) {
+        if (!isClosed) add(VoiceErrorOccurred(UnknownFailure(msg, err)));
+      },
     );
     handler.setVoiceManager(audioManager);
 
