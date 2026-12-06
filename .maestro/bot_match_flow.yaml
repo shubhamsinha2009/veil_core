@@ -1,0 +1,34 @@
+appId: com.veil.bluff
+---
+- launchApp:
+    clearState: true
+
+- tapOn:
+    text: "Allow"
+    optional: true
+
+- extendedWaitUntil:
+    visible: "PLAY AS GUEST"
+    timeout: 15000
+- tapOn: "PLAY AS GUEST"
+
+- extendedWaitUntil:
+    visible: "PLAY ONLINE"
+    timeout: 15000
+
+# Scroll to BOT MATCH card and launch offline/bot game
+- scrollUntilVisible:
+    element: "BOT\nMATCH"
+    direction: DOWN
+- tapOn: "BOT\nMATCH"
+
+# Launch bot match from BotSettingsScreen
+- extendedWaitUntil:
+    visible: "START BATTLE"
+    timeout: 15000
+- tapOn: "START BATTLE"
+
+# Verify session table appears
+- extendedWaitUntil:
+    visible: "PASS"
+    timeout: 20000

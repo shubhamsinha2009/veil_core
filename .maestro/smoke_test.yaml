@@ -1,0 +1,23 @@
+appId: com.veil.bluff
+---
+- launchApp:
+    clearState: true
+
+# Handle OS permission dialogs if prompted on first launch
+- tapOn:
+    text: "Allow"
+    optional: true
+
+# Wait for splash/intro and sign in as guest
+- extendedWaitUntil:
+    visible: "PLAY AS GUEST"
+    timeout: 15000
+- tapOn: "PLAY AS GUEST"
+
+# Verify Home dashboard loads
+- extendedWaitUntil:
+    visible: "PLAY ONLINE"
+    timeout: 15000
+- assertVisible: "Wins"
+- assertVisible: "Losses"
+- assertVisible: "Total Games"
