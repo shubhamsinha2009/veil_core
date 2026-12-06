@@ -7,12 +7,14 @@ class SettingsAccountSection extends StatelessWidget {
   final AppColorPalette palette;
   final VoidCallback onSignOut;
   final VoidCallback onDeleteAccount;
+  final VoidCallback? onLinkGoogle;
 
   const SettingsAccountSection({
     super.key,
     required this.palette,
     required this.onSignOut,
     required this.onDeleteAccount,
+    this.onLinkGoogle,
   });
 
   @override
@@ -37,6 +39,16 @@ class SettingsAccountSection extends StatelessWidget {
             style: TextStyle(color: palette.textTertiary, fontSize: 12),
           ),
         ),
+        if (user?.isAnonymous == true && onLinkGoogle != null) ...[
+          SettingsDivider(palette: palette),
+          SettingsActionTile(
+            icon: Icons.link_rounded,
+            title: 'Link Google Account',
+            color: palette.primary,
+            palette: palette,
+            onTap: onLinkGoogle!,
+          ),
+        ],
         SettingsDivider(palette: palette),
         SettingsActionTile(
           icon: Icons.logout_rounded,

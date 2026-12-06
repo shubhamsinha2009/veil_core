@@ -78,4 +78,36 @@ class AppRouter {
     '/leaderboard': (context) => const LeaderboardScreen(),
     '/friends': (context) => const FriendsScreen(),
   };
+
+  static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
+    final name = settings.name;
+    if (name == null || name.isEmpty) return null;
+
+    final uri = Uri.tryParse(name);
+    if (uri != null) {
+      String? roomCode;
+      if (uri.scheme == 'veil' && uri.host == 'join') {
+        if (uri.pathSegments.isNotEmpty) {
+          roomCode = uri.pathSegments.first;
+        }
+      } else if (uri.pathSegments.length >= 2 &&
+          uri.pathSegments[0] == 'join') {
+        roomCode = uri.pathSegments[1];
+      }
+
+      if (roomCode != null && roomCode.trim().isNotEmpty) {
+        final normalized = roomCode.trim().toUpperCase();
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => JoinRoomScreen(initialCode: normalized),
+        );
+      }
+    }
+
+    final builder = routes[name];
+    if (builder != null) {
+      return MaterialPageRoute(settings: settings, builder: builder);
+    }
+    return null;
+  }
 }

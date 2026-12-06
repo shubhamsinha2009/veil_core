@@ -275,6 +275,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   onSignOut: _showSignOutConfirm,
                   onDeleteAccount: _showDeleteAccountConfirm,
+                  onLinkGoogle: () => context.read<AuthBloc>().add(
+                    LinkGoogleAccountRequested(),
+                  ),
                 ),
 
                 if (AppConfig.instance.enableDebugMode) ...[

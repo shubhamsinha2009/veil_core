@@ -53,6 +53,43 @@ class AuthRepository {
     }
   }
 
+  Future<UserCredential> signInAnonymously() async {
+    AppLogger.info('Auth: Starting Anonymous/Guest Sign-In');
+    try {
+      final result = await _firebaseAuth.signInAnonymously();
+      AppLogger.info(
+        'Auth: Guest Sign-In Success',
+        data: {'uid': result.user?.uid},
+      );
+      return result;
+    } catch (e) {
+      AppLogger.error('Auth: Guest Sign-In Failed', exception: e);
+      rethrow;
+    }
+  }
+
+  Future<UserCredential> linkWithGoogle() async {
+    AppLogger.info('Auth: Linking Guest account with Google');
+    final user = _firebaseAuth.currentUser;
+    if (user == null) {
+      return signInWithGoogle();
+    }
+    await _ensureGoogleInitialized();
+    final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
+    final GoogleSignInAuthentication googleAuth = googleUser.authentication;
+    final AuthCredential credential = GoogleAuthProvider.credential(
+      idToken: googleAuth.idToken,
+    );
+    try {
+      return await user.linkWithCredential(credential);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'credential-already-in-use') {
+        return await _firebaseAuth.signInWithCredential(credential);
+      }
+      rethrow;
+    }
+  }
+
   Future<UserCredential?> signInSilently() async {
     AppLogger.info('Auth: Attempting Silent Sign-In');
     try {

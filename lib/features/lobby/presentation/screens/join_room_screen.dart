@@ -14,7 +14,8 @@ import '../../../../core/engine/domain/models/room_event.dart';
 import '../../../../core/config/app_config.dart';
 
 class JoinRoomScreen extends StatefulWidget {
-  const JoinRoomScreen({super.key});
+  final String? initialCode;
+  const JoinRoomScreen({super.key, this.initialCode});
 
   @override
   State<JoinRoomScreen> createState() => _JoinRoomScreenState();
@@ -26,6 +27,18 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   bool _isJoining = false;
   bool _isSpectator = false;
   StreamSubscription? _roomEventSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialCode?.trim().toUpperCase();
+    if (initial != null && initial.isNotEmpty) {
+      _codeController.text = initial;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleJoinRoom();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -42,16 +55,25 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     setState(() => _isJoining = true);
 
     try {
-      // 1. Get Token
-      final user = FirebaseAuth.instance.currentUser;
-      final token = user != null
-          ? await user.getIdToken()
-          : 'mock_token_${DateTime.now().millisecondsSinceEpoch}';
+      // 1. Get Token (sign in anonymously on cold-start deep link if unauthenticated)
+      var user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        final cred = await di.sl.authRepository.signInAnonymously();
+        user = cred.user;
+      }
+      final token = await user?.getIdToken();
+      if (token == null || token.isEmpty) {
+        throw Exception('Please sign in before joining a room.');
+      }
 
       // 2. Connect
       final handler =
           di.sl.createSessionHandler(online: true) as WebSocketSessionHandler;
-      await handler.connect(AppConfig.instance.serverUrl, token!);
+      await handler.connect(
+        AppConfig.instance.serverUrl,
+        token,
+        displayName: user?.displayName,
+      );
       // 3. Update Bloc
       if (!mounted) return;
       context.read<SessionBloc>().add(SessionHandlerSwapped(handler));

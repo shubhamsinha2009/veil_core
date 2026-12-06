@@ -107,7 +107,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              roomId,
+                              state.engineState.roomCode ?? roomId,
                               style: TextStyle(
                                 color: AppColors.primary,
                                 fontSize: Responsive.sp(36),
@@ -121,11 +121,35 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 Icons.copy,
                                 color: AppColors.primaryDim,
                               ),
+                              tooltip: 'Copy room code',
                               onPressed: () {
-                                Clipboard.setData(ClipboardData(text: roomId));
+                                final code =
+                                    state.engineState.roomCode ?? roomId;
+                                Clipboard.setData(ClipboardData(text: code));
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text('Room code copied!'),
+                                  ),
+                                );
+                              },
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.share,
+                                color: AppColors.primary,
+                              ),
+                              tooltip: 'Share invite link',
+                              onPressed: () {
+                                final code =
+                                    state.engineState.roomCode ?? roomId;
+                                final link =
+                                    'https://bluffzone.duckdns.org/join/$code';
+                                Clipboard.setData(ClipboardData(text: link));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Invite link copied! Share on WhatsApp or Discord.',
+                                    ),
                                   ),
                                 );
                               },
