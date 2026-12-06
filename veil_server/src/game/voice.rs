@@ -138,3 +138,162 @@ impl VoiceRelay for NoopVoiceRelay {
         servers
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_state_defaults_are_idle() {
+        let state = VoiceState::default();
+        assert!(state.current_speaker_id.is_empty());
+        assert!(state.queue.is_empty());
+        assert!(state.speaker_start.is_none());
+        assert_eq!(state.time_remaining_s, 0);
+        assert!(!state.is_premium);
+        assert_eq!(state.version, 1);
+    }
+
+    #[test]
+    fn request_mic_enforces_fifo_and_deduplicates() {
+        let mut state = VoiceState::new();
+
+        state.request_mic("u1");
+        assert_eq!(state.queue, VecDeque::from(["u1".to_string()]));
+        assert_eq!(state.version, 2);
+
+        // Duplicate in queue is ignored
+        state.request_mic("u1");
+        assert_eq!(state.queue, VecDeque::from(["u1".to_string()]));
+        assert_eq!(state.version, 2);
+
+        state.request_mic("u2");
+        assert_eq!(
+            state.queue,
+            VecDeque::from(["u1".to_string(), "u2".to_string()])
+        );
+        assert_eq!(state.version, 3);
+
+        // Promote u1 to active speaker via tick
+        assert!(state.tick());
+        assert_eq!(state.current_speaker_id, "u1");
+        assert_eq!(state.queue, VecDeque::from(["u2".to_string()]));
+        assert_eq!(state.version, 4);
+
+        // Request by current speaker is ignored
+        state.request_mic("u1");
+        assert_eq!(state.queue, VecDeque::from(["u2".to_string()]));
+        assert_eq!(state.version, 4);
+    }
+
+    #[test]
+    fn release_mic_removes_queued_or_rotates_speaker_and_clears_when_empty() {
+        let mut state = VoiceState::new();
+        state.request_mic("u1");
+        state.request_mic("u2");
+        state.request_mic("u3");
+        assert!(state.tick());
+        assert_eq!(state.current_speaker_id, "u1");
+
+        // Releasing queued user u2 removes only u2
+        let v_before = state.version;
+        state.release_mic("u2");
+        assert_eq!(state.current_speaker_id, "u1");
+        assert_eq!(state.queue, VecDeque::from(["u3".to_string()]));
+        assert_eq!(state.version, v_before + 1);
+
+        // Releasing unknown user does not change version
+        state.release_mic("unknown");
+        assert_eq!(state.version, v_before + 1);
+
+        // Releasing active speaker rotates to u3
+        state.release_mic("u1");
+        assert_eq!(state.current_speaker_id, "u3");
+        assert!(state.queue.is_empty());
+        assert!(state.speaker_start.is_some());
+        assert_eq!(state.time_remaining_s, MAX_TALK_TIME.as_secs() as i64);
+        assert_eq!(state.version, v_before + 2);
+
+        // Releasing last speaker clears active state
+        state.release_mic("u3");
+        assert!(state.current_speaker_id.is_empty());
+        assert!(state.speaker_start.is_none());
+        assert_eq!(state.time_remaining_s, 0);
+        assert_eq!(state.version, v_before + 3);
+    }
+
+    #[test]
+    fn tick_promotes_idle_decrements_time_and_rotates_after_max_talk_time() {
+        let mut state = VoiceState::new();
+        // Idle with empty queue -> false
+        assert!(!state.tick());
+        assert_eq!(state.version, 1);
+
+        state.request_mic("u1");
+        state.request_mic("u2");
+        assert!(state.tick());
+        assert_eq!(state.current_speaker_id, "u1");
+        assert_eq!(state.time_remaining_s, MAX_TALK_TIME.as_secs() as i64);
+
+        // Backdate speaker_start by 2s to test countdown decrement deterministically
+        state.speaker_start = Some(Instant::now() - Duration::from_secs(2));
+        let v_before = state.version;
+        assert!(state.tick());
+        assert!(state.time_remaining_s < MAX_TALK_TIME.as_secs() as i64);
+        assert!(state.time_remaining_s >= 2);
+        assert_eq!(state.version, v_before + 1);
+
+        // Immediate second tick within the same second returns false
+        assert!(!state.tick());
+        assert_eq!(state.version, v_before + 1);
+
+        // Backdate past MAX_TALK_TIME to trigger auto-rotation to u2
+        state.speaker_start = Some(Instant::now() - MAX_TALK_TIME - Duration::from_millis(10));
+        assert!(state.tick());
+        assert_eq!(state.current_speaker_id, "u2");
+        assert!(state.queue.is_empty());
+        assert_eq!(state.time_remaining_s, MAX_TALK_TIME.as_secs() as i64);
+        assert_eq!(state.version, v_before + 2);
+
+        // Backdate u2 past MAX_TALK_TIME -> clears speaker when queue is empty
+        state.speaker_start = Some(Instant::now() - MAX_TALK_TIME - Duration::from_millis(10));
+        assert!(state.tick());
+        assert!(state.current_speaker_id.is_empty());
+        assert!(state.speaker_start.is_none());
+        assert_eq!(state.time_remaining_s, 0);
+    }
+
+    #[test]
+    fn noop_voice_relay_handles_signals_and_ice_servers() {
+        let stun_only = NoopVoiceRelay::new(TurnConfig {
+            stun_url: "stun:stun.example.com:3478".to_string(),
+            turn_url: None,
+            turn_username: None,
+            turn_credential: None,
+        });
+        assert!(
+            stun_only
+                .handle_offer("u1", serde_json::json!({ "sdp": "v=0", "type": "offer" }))
+                .is_none()
+        );
+        stun_only.handle_ice("u1", serde_json::json!({ "candidate": "cand" }));
+        stun_only.set_speaker("u1");
+
+        let stun_servers = stun_only.ice_servers();
+        assert_eq!(stun_servers.len(), 1);
+        assert_eq!(stun_servers[0]["urls"], "stun:stun.example.com:3478");
+
+        let with_turn = NoopVoiceRelay::new(TurnConfig {
+            stun_url: "stun:stun.example.com:3478".to_string(),
+            turn_url: Some("turn:turn.example.com:3478".to_string()),
+            turn_username: Some("alice".to_string()),
+            turn_credential: Some("secret".to_string()),
+        });
+        let turn_servers = with_turn.ice_servers();
+        assert_eq!(turn_servers.len(), 2);
+        assert_eq!(turn_servers[0]["urls"], "stun:stun.example.com:3478");
+        assert_eq!(turn_servers[1]["urls"], "turn:turn.example.com:3478");
+        assert_eq!(turn_servers[1]["username"], "alice");
+        assert_eq!(turn_servers[1]["credential"], "secret");
+    }
+}
