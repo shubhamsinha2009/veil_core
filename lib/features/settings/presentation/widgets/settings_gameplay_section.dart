@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/colors.dart';
 import 'settings_components.dart';
 
@@ -71,22 +72,24 @@ class SettingsGameplaySection extends StatelessWidget {
           palette: palette,
           onChanged: onAutoSortChanged,
         ),
-        SettingsDivider(palette: palette),
-        SettingsSwitchTile(
-          icon: Icons.notifications_rounded,
-          title: 'Game Notifications',
-          value: notifications,
-          palette: palette,
-          onChanged: onNotificationsChanged,
-        ),
-        SettingsDivider(palette: palette),
-        SettingsSwitchTile(
-          icon: Icons.face_rounded,
-          title: 'Show Player Avatars',
-          value: showAvatars,
-          palette: palette,
-          onChanged: onShowAvatarsChanged,
-        ),
+        if (AppConfig.instance.enableDebugMode) ...[
+          SettingsDivider(palette: palette),
+          SettingsSwitchTile(
+            icon: Icons.notifications_rounded,
+            title: 'Game Notifications',
+            value: notifications,
+            palette: palette,
+            onChanged: onNotificationsChanged,
+          ),
+          SettingsDivider(palette: palette),
+          SettingsSwitchTile(
+            icon: Icons.face_rounded,
+            title: 'Show Player Avatars',
+            value: showAvatars,
+            palette: palette,
+            onChanged: onShowAvatarsChanged,
+          ),
+        ],
       ],
     );
   }
