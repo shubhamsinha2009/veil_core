@@ -11,7 +11,7 @@ jobs:
     outputs:
       version_name: ${{ steps.vars.outputs.version_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Extract Variables
         id: vars
         run: |
@@ -25,13 +25,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup environment
         uses: ./.github/actions/setup-flutter
 
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -126,13 +126,13 @@ jobs:
             --release
 
       - name: Upload AAB
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: prod-release-bundle
           path: build/app/outputs/bundle/prodRelease/app-prod-release.aab
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: prod-release-apk
           path: build/app/outputs/flutter-apk/app-prod-release.apk
@@ -143,9 +143,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download Artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: prod-release-bundle
           path: build/app/outputs/bundle/prodRelease/
@@ -168,7 +168,7 @@ jobs:
       contents: write
     steps:
       - name: Download Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
