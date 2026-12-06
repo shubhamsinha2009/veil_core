@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:veil_core/config/firebase_options_prod.dart' as prod;
 import 'package:veil_core/core/utils/app_logger.dart';
 import 'package:veil_core/core/di/service_locator.dart';
 import 'package:veil_core/core/notifications/bloc/app_notification_event.dart';
@@ -11,7 +12,9 @@ import '../navigation/app_router.dart';
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (Firebase.apps.isEmpty) {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: prod.DefaultFirebaseOptions.currentPlatform,
+    );
   }
   AppLogger.info("Handling a background message: ${message.messageId}");
 }
